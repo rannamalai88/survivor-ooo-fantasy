@@ -14,6 +14,7 @@ import { SEASON_ID, PICK_CHIPS, CHIP_LAST_EP } from '@/lib/constants';
 import { useSeasonContext } from '@/lib/season-context';
 import { loadStandings, fmtPts, fmtSigned, type Standings, type StandingRow } from '@/lib/standings';
 import { loadRecap, type Recap } from '@/lib/recap';
+import { loadTitleOdds, fmtOdds, type TitleOdds } from '@/lib/title-odds';
 import { formatRank } from '@/lib/utils';
 import { Page, Card, CardHeader, Badge, Button, ManagerAvatar, ResultPill, StatTile, Skeleton, cn } from '@/components/ui';
 import { IconClock, IconLock, IconCheck, IconChevronRight } from '@/components/ui/icons';
@@ -45,6 +46,7 @@ function HomeContent() {
   const { season, episode } = useSeasonContext();
   const [standings, setStandings] = useState<Standings | null>(null);
   const [recap, setRecap] = useState<Recap | null>(null);
+  const [odds, setOdds] = useState<TitleOdds | null>(null);
   const [submitted, setSubmitted] = useState<string[] | null>(null);
   const [fixture, setFixture] = useState<{ manager_a: string; manager_b: string } | null>(null);
   const [usedChips, setUsedChips] = useState<string[]>([]);
@@ -52,6 +54,7 @@ function HomeContent() {
 
   useEffect(() => { const iv = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(iv); }, []);
   useEffect(() => { loadStandings().then(setStandings).catch(console.error); }, []);
+  useEffect(() => { loadTitleOdds().then(setOdds).catch(console.error); }, []);
 
   useEffect(() => {
     if (!standings) return;
@@ -199,7 +202,7 @@ function HomeContent() {
             <Card>
               <CardHeader title="Your season" action={<Link href="/managers/me" className="text-accent font-semibold">Details</Link>} />
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <StatTile label="Championship" value={fmtPts(me.championship)} sub={me.rank ? `${formatRank(me.rank)} of ${standings!.rows.length}` : undefined} />
+                <StatTile label="Championship" value={fmtPts(me.championship)} sub={me.rank ? `${formatRank(me.rank)} of ${standings!.rows.length}${odds && !odds.decided && odds.byManager[me.managerId] ? ` · ${fmtOdds(odds.byManager[me.managerId].title)} to win` : ''}` : undefined} />
                 <StatTile label="Record" value={`${me.won}-${me.drawn}-${me.lost}`} sub={`${me.h2hPoints} H2H pts`} />
                 <StatTile label="Luck" value={fmtSigned(me.luck)} sub="wins vs all-play" />
                 <StatTile label="Pool" value={`${me.weeksSurvived} wk${me.weeksSurvived === 1 ? '' : 's'}`} sub={me.poolStatus} />
@@ -211,7 +214,7 @@ function HomeContent() {
         {/* ── Right column: table ── */}
         <div className="md:col-span-2">
           <Card padded={false}>
-            <div className="px-4 pt-4"><CardHeader title="Championship" action={<Link href="/leaderboard" className="text-accent font-semibold">Standings</Link>} /></div>
+            <div className="px-4 pt-4"><CardHeader title="Championship" subtitle={odds && !odds.decided ? '% = chance to win the league' : undefined} action={<Link href="/leaderboard" className="text-accent font-semibold">Standings</Link>} /></div>
             {!standings ? <div className="px-4 pb-4 space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-8 w-full" />)}</div>
               : !scored ? <p className="px-4 pb-4 text-sm text-muted">Standings start once Episode 2 is scored.</p> : (
                 <ol className="pb-2">
@@ -224,6 +227,7 @@ function HomeContent() {
                           <span className="w-7 text-xs font-semibold text-muted num">{r.rank ? formatRank(r.rank) : '—'}</span>
                           <span className={cn('flex-1 text-sm truncate', isMe ? 'font-bold text-ink' : 'text-ink')}>{r.name}</span>
                           <span className={cn('w-6 text-[11px] font-semibold num text-right', mv > 0 ? 'text-positive' : mv < 0 ? 'text-negative' : 'text-faint')}>{mv > 0 ? `▲${mv}` : mv < 0 ? `▼${-mv}` : '–'}</span>
+                          {odds && !odds.decided && <span className="w-10 text-right text-[11px] text-muted num" title="Chance to win the league">{odds.byManager[r.managerId] ? fmtOdds(odds.byManager[r.managerId].title) : ''}</span>}
                           <span className="w-12 text-right text-sm font-bold text-ink num">{fmtPts(r.championship)}</span>
                         </Link>
                       </li>

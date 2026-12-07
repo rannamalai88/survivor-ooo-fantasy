@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { useSeason } from '@/hooks/useSeason';
 import { loadStandings, fmtPts, fmtSigned, type Standings, type StandingRow } from '@/lib/standings';
+import { loadTitleOdds, fmtOdds, ODDS_SIMULATIONS, type TitleOdds } from '@/lib/title-odds';
 import { PLACEMENT_CURVE, WEIGHTS } from '@/lib/constants';
 import { formatRank } from '@/lib/utils';
 import { Page, PageHeader, Card, CardHeader, Segmented, ManagerAvatar, ResultPill, EmptyState, Skeleton, cn } from '@/components/ui';
@@ -23,8 +24,10 @@ export default function LeaderboardPage() {
   const [data, setData] = useState<Standings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('championship');
+  const [odds, setOdds] = useState<TitleOdds | null>(null);
 
   useEffect(() => { loadStandings().then(setData).catch(e => setError(e.message)); }, []);
+  useEffect(() => { loadTitleOdds().then(setOdds).catch(console.error); }, []);
 
   const byChampionship = useMemo(() => data ? [...data.rows].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || b.rawCardPoints - a.rawCardPoints) : [], [data]);
   const byH2H = useMemo(() => data ? [...data.rows].sort((a, b) => (a.fantasyRank ?? 99) - (b.fantasyRank ?? 99) || b.rawCardPoints - a.rawCardPoints) : [], [data]);
@@ -58,7 +61,7 @@ export default function LeaderboardPage() {
         {tab === 'championship' && (<>
           <Card padded={false} className="overflow-x-auto mb-4">
             <table className="data-table">
-              <thead><tr><th>#</th><th>Manager</th><th>Fantasy</th><th>Pool</th><th>Quinfecta</th><th className="text-right">Total</th></tr></thead>
+              <thead><tr><th>#</th><th>Manager</th><th>Fantasy</th><th>Pool</th><th>Quinfecta</th><th className="text-right">Total</th>{odds && !odds.decided && <th className="text-right" title="Chance of finishing 1st overall, from simulating the rest of the season">To win</th>}</tr></thead>
               <tbody>
                 {byChampionship.map(r => (
                   <tr key={r.managerId} className={rowCls(r)}>
@@ -68,6 +71,14 @@ export default function LeaderboardPage() {
                     <td className="num"><span className="text-ink">{fmtPts(r.champPool)}</span> <span className="text-faint text-xs">{r.poolRank ? formatRank(r.poolRank) : ''}</span></td>
                     <td className="num">{r.quinfectaRank ? <><span className="text-ink">{fmtPts(r.champQuinfecta)}</span> <span className="text-faint text-xs">{formatRank(r.quinfectaRank)}</span></> : <span className="text-faint text-xs">after finale</span>}</td>
                     <td className="num text-right text-base font-bold text-ink">{fmtPts(r.championship)}</td>
+                    {odds && !odds.decided && (() => {
+                      const o = odds.byManager[r.managerId];
+                      return (
+                        <td className="num text-right" title={o ? `Top 3: ${fmtOdds(o.podium)} · average finish ${o.avgRank.toFixed(1)}` : undefined}>
+                          {o ? <span className={cn('font-semibold', o.title >= 0.005 ? 'text-ink' : 'text-faint')}>{fmtOdds(o.title)}</span> : '—'}
+                        </td>
+                      );
+                    })()}
                   </tr>
                 ))}
               </tbody>
@@ -76,6 +87,12 @@ export default function LeaderboardPage() {
           <Card className="text-sm text-muted leading-relaxed">
             <b className="text-ink">How the championship works.</b> Each game is ranked on its own — Fantasy (Head-to-Head points, tiebreak card points), Pool (weeks survived) and Quinfecta (finale).
             Places 1st–12th earn {PLACEMENT_CURVE.join(' / ')}, multiplied by Fantasy ×{WEIGHTS.fantasy}, Pool ×{WEIGHTS.pool}, Quinfecta ×{WEIGHTS.quinfecta}. Ties split the points for the places they share.
+            {odds && !odds.decided && (<>
+              <br /><br />
+              <b className="text-ink">To win</b> is each manager&apos;s chance of finishing 1st, from playing out the rest of the season {ODDS_SIMULATIONS.toLocaleString()} times from Episode {odds.throughEpisode}&apos;s standings.
+              Each run draws everyone&apos;s remaining cards around their season average, sends survivors home in a random order, plays the Pool with random picks, and assumes unused Double Fixture / Point Shield chips get played.
+              Quinfecta predictions stay private until the finale locks, so until then everyone&apos;s is a random guess. Hover a percentage for top-3 odds.
+            </>)}
           </Card>
         </>)}
 

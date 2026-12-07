@@ -61,7 +61,7 @@ These are not optional; they exist because violating them has cost real debuggin
 
 **Privacy rule for pages:** another manager's picks for an episode that hasn't locked must never be *fetched* (not just hidden) — filter queries to locked episodes (`episodes.lock_at <= now`).
 
-**Shared client data:** `lib/season-context.ts` (season + episodes, 60s cache), `lib/standings.ts` (standings, results, luck, rank history; 30s cache), `lib/recap.ts` (weekly superlatives), `lib/pool.ts` (the Pool walk).
+**Shared client data:** `lib/season-context.ts` (season + episodes, 60s cache), `lib/standings.ts` (standings, results, luck, rank history; 30s cache), `lib/recap.ts` (weekly superlatives), `lib/pool.ts` (the Pool walk). `lib/title-odds.ts` simulates the rest of the season in the browser (seeded Monte Carlo, scored with the real `rankAndShare` / `resolveFixture` / `scoreQuinfecta`) for the "To win" odds on Home and Standings; it only reads picks for locked episodes, so Quinfecta predictions are random guesses until the finale locks.
 
 ## Design system
 
