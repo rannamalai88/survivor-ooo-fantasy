@@ -23,7 +23,7 @@ import { EpisodeBars } from '@/components/charts';
 interface Survivor { id: string; name: string; tribe: string; photo_url: string | null; is_active: boolean; eliminated_episode: number | null }
 
 const POOL_LABEL: Record<PoolWeek['type'], string> = {
-  safe: 'Safe', idol: 'Saved by idol', drowned: 'Drowned', missed: 'No pick — drowned', backdoor_hit: 'Backdoor hit — back in', backdoor_miss: 'Backdoor missed', none: '—',
+  safe: 'Safe', idol: 'Saved by idol', drowned: 'Drowned', missed: 'No pick — drowned', burnt: 'No survivors left — burnt', backdoor_hit: 'Backdoor hit — back in', backdoor_miss: 'Backdoor missed', none: '—',
 };
 
 function ProfileContent() {
@@ -52,7 +52,7 @@ function ProfileContent() {
         (isMe
           ? supabase.from('weekly_picks').select('episode, chip, chip_slot, pool_pick_id, pool_backdoor_id').eq('season_id', SEASON_ID).eq('manager_id', id)
           : supabase.from('weekly_picks').select('episode, chip, chip_slot, pool_pick_id, pool_backdoor_id').eq('season_id', SEASON_ID).eq('manager_id', id).in('episode', locked.length ? locked : [-1])),
-        supabase.from('survivors').select('id, name, tribe, photo_url, is_active, eliminated_episode').eq('season_id', SEASON_ID),
+        supabase.from('survivors').select('id, name, tribe, photo_url, is_active, is_playable, eliminated_episode').eq('season_id', SEASON_ID),
         supabase.from('couples').select('label, manager1_id, manager2_id').eq('season_id', SEASON_ID).or(`manager1_id.eq.${id},manager2_id.eq.${id}`).maybeSingle(),
         supabase.from('managers').select('id, name'),
         supabase.from('dynasty_rankings').select('manager_id, season_label, rank').order('season_label'),

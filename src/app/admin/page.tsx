@@ -291,7 +291,7 @@ function AdminContent() {
         if (ep?.lock_at && new Date(ep.lock_at) <= new Date()) {
           const [poolRes, survRes, picksRes] = await Promise.all([
             supabase.from('pool_status').select('manager_id, status, has_immunity_idol').eq('season_id', SEASON_ID),
-            supabase.from('survivors').select('id, is_active, eliminated_episode').eq('season_id', SEASON_ID),
+            supabase.from('survivors').select('id, is_active, is_playable, eliminated_episode').eq('season_id', SEASON_ID),
             supabase.from('weekly_picks').select('manager_id, episode, pool_pick_id, pool_backdoor_id')
               .eq('season_id', SEASON_ID).gte('episode', POOL_FIRST_EPISODE).lte('episode', currentEpisode),
           ]);

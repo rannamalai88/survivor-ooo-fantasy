@@ -25,6 +25,7 @@ const CELL: Record<PoolWeek['type'], { cls: string; icon: string; title: string 
   idol: { cls: 'bg-accent/15 text-ink', icon: '🛡️', title: 'Pick eliminated — saved by the Dynasty Idol' },
   drowned: { cls: 'bg-negative/15 text-ink', icon: '💀', title: 'Drowned — pick eliminated' },
   missed: { cls: 'bg-negative/15 text-negative', icon: '💀', title: 'No pick — auto-drowned' },
+  burnt: { cls: 'bg-raised text-muted', icon: '🔥', title: 'Burnt — every survivor still in the game already used' },
   backdoor_hit: { cls: 'bg-positive/15 text-ink', icon: '↩', title: 'Backdoor hit — back in' },
   backdoor_miss: { cls: 'bg-raised text-muted', icon: '🚪', title: 'Backdoor missed' },
   none: { cls: 'text-faint', icon: '', title: '' },
@@ -122,7 +123,7 @@ export default function PoolPage() {
                         <td key={e.number} className="text-center">
                           {w && w.type !== 'none' ? (
                             <span title={c.title} className={cn('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium', c.cls)}>
-                              {s?.name ?? 'No pick'} <span className="text-[10px]">{c.icon}</span>
+                              {s?.name ?? (w.type === 'burnt' ? 'Burnt' : 'No pick')} <span className="text-[10px]">{c.icon}</span>
                             </span>
                           ) : <span className="text-faint">·</span>}
                         </td>
@@ -136,7 +137,7 @@ export default function PoolPage() {
             </table>
             </div>
             <div className="px-4 sm:px-5 py-3 border-t border-line text-xs text-muted flex flex-wrap gap-x-4 gap-y-1">
-              <span>✓ safe</span><span>💀 drowned / no pick</span><span>🛡️ idol save</span><span>↩ backdoor hit</span><span>🚪 backdoor miss</span>
+              <span>✓ safe</span><span>💀 drowned / no pick</span><span>🔥 burnt (none left)</span><span>🛡️ idol save</span><span>↩ backdoor hit</span><span>🚪 backdoor miss</span>
             </div>
           </Card>
 

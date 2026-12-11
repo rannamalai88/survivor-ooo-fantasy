@@ -161,7 +161,7 @@ function PicksContent() {
   const [existingPick, setExistingPick] = useState<PickRow | null>(null);
   const [usedPoolPicks, setUsedPoolPicks] = useState<string[]>([]);
   const [usedChips, setUsedChips] = useState<{ chip: PickChip; episode: number }[]>([]);
-  const [poolStatus, setPoolStatus] = useState<string>('active');
+  const [storedPoolStatus, setPoolStatus] = useState<string>('active');
   const [fixture, setFixture] = useState<Fixture | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -262,6 +262,9 @@ function PicksContent() {
   const titleOnly = useMemo(() => survivors.filter(s => !s.is_playable), [survivors]); // Jeff
   const tribes = useMemo(() => [...new Set(rosterEligible.map(s => s.tribe))].sort(), [rosterEligible]);
   const poolOptions = rosterEligible.filter(s => !usedPoolPicks.includes(s.id));
+  // Active with every remaining survivor already used = Burnt (rules page; the
+  // Pool walk in lib/pool.ts reaches the same verdict at scoring time).
+  const poolStatus = storedPoolStatus === 'active' && !loading && survivors.length > 0 && poolOptions.length === 0 ? 'burnt' : storedPoolStatus;
 
   const lockAtMs = episode ? new Date(episode.lock_at).getTime() : null;
   const isPastDeadline = lockAtMs === null || now >= lockAtMs;
@@ -547,7 +550,7 @@ function PicksContent() {
       {/* ── POOL ── */}
       <Section title="Survivor Pool" icon="🌊" error={submitAttempted && poolStatus === 'active' && !poolPick}
         badge={poolStatus === 'active' ? 'ACTIVE' : poolStatus === 'drowned' ? 'DROWNED' : poolStatus === 'burnt' ? 'BURNT' : poolStatus.toUpperCase()}
-        badgeColor={poolStatus === 'active' ? '#4ade80' : poolStatus === 'drowned' ? '#FF6B35' : '#f87171'}>
+        badgeColor={poolStatus === 'active' ? '#4ade80' : poolStatus === 'drowned' ? '#FF6B35' : poolStatus === 'burnt' ? '#9aa0a8' : '#f87171'}>
         {poolStatus === 'active' ? (<>
           <Hint>Pick one survivor you think <b className="text-ink">will NOT be eliminated</b>. You can’t reuse a previous pool pick.</Hint>
           <Chosen s={poolPick ? byId.get(poolPick) || null : null} placeholder="Choose a survivor" open={openPicker === 'pool'} onOpen={() => togglePicker('pool')} locked={isLocked} />
@@ -563,7 +566,7 @@ function PicksContent() {
               onSelect={(sid) => { setBackdoorPick(sid); setOpenPicker(null); setSaveMessage(null); }} />
           )}
         </>) : (
-          <p className="text-sm text-negative">You’ve been <b>Burnt</b> — no more pool picks this season.</p>
+          <p className="text-sm text-muted">🔥 You’ve been <b className="text-ink">Burnt</b> — you’ve already used every survivor still in the game, so there’s no pool pick to make. Your Pool run is over; the weeks you survived still count.</p>
         )}
       </Section>
 

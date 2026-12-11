@@ -32,7 +32,7 @@ export async function loadRecap(episode: number): Promise<Recap | null> {
     supabase.from('h2h_results').select('fixture_id, score_a, score_b').eq('season_id', SEASON_ID).eq('episode', episode),
     supabase.from('fixtures').select('id, manager_a, manager_b').eq('season_id', SEASON_ID),
     supabase.from('weekly_picks').select('manager_id, episode, reward_pick_id, immunity_pick_id, going_home_pick_id, mop_pick_id, title_pick_id, pool_pick_id, pool_backdoor_id').eq('season_id', SEASON_ID).lte('episode', episode),
-    supabase.from('survivors').select('id, name, is_active, eliminated_episode').eq('season_id', SEASON_ID),
+    supabase.from('survivors').select('id, name, is_active, is_playable, eliminated_episode').eq('season_id', SEASON_ID),
     supabase.from('net_answers').select('correct_survivor_id').eq('season_id', SEASON_ID).eq('episode', episode).maybeSingle(),
     supabase.from('pool_status').select('manager_id, has_immunity_idol').eq('season_id', SEASON_ID),
     supabase.from('episode_outcomes').select('departures').eq('season_id', SEASON_ID).eq('episode', episode).maybeSingle(),

@@ -109,6 +109,19 @@ async function runSelfTest(loaded: Awaited<ReturnType<typeof loadFSG>>, nameOf: 
   check('Advance: backdoor hit this episode is not a missed pool pick (Hari, E3)', pw5.status === 'active' && !missedPoolPick(pw5, 4), JSON.stringify(pw5));
   const pw6 = walkPool({ 2: pk('z') }, sv, false, 3);
   check('Advance: Active manager with no pool pick is a missed pick', missedPoolPick(pw6, 3) && !missedPoolPick(pw6, 2), JSON.stringify(pw6));
+  // Burnt: Active, no pick, and every survivor still in the game going in is used (Jeff never counts)
+  const sb = new Map([
+    ['a', { id: 'a', is_active: true, eliminated_episode: null }],
+    ['b', { id: 'b', is_active: false, eliminated_episode: 3 }],
+    ['j', { id: 'j', is_active: true, eliminated_episode: null, is_playable: false }],
+  ]);
+  const pw7 = walkPool({ 2: pk('a'), 3: pk('b') }, sb, false, 4);
+  check('Pool: booted pick drowns as usual alongside the Burnt rule', pw7.status === 'drowned' && pw7.drownedEpisode === 3, JSON.stringify(pw7));
+  const sc = new Map([...sb, ['b', { id: 'b', is_active: false, eliminated_episode: 4 }]]);
+  const pw8 = walkPool({ 2: pk('a'), 3: pk('b') }, sc, false, 5);
+  check('Pool: no unused survivor left → Burnt, not drowned; weeks stop; not a missed pick', pw8.status === 'burnt' && pw8.weeksSurvived === 2 && pw8.weeks[2].type === 'burnt' && pw8.weeks[3].type === 'none' && !missedPoolPick(pw8, 4), JSON.stringify(pw8));
+  const pw9 = walkPool({ 2: pk('a') }, sc, false, 3);
+  check('Pool: no pick with an unused survivor left still drowns', pw9.status === 'drowned' && missedPoolPick(pw9, 3), JSON.stringify(pw9));
 
   // Finale + edge cases, parsed from the complete S50 recap (known outcomes)
   try {

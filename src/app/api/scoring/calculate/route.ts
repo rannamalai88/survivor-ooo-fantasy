@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
     // ── 1. Inputs ──
     const [eventsRes, survRes, mgrRes, picksRes, adjRes, netRes] = await Promise.all([
       supabase.from('episode_events').select('survivor_id, action, points, category').eq('season_id', seasonId).eq('episode', eventsEpisode),
-      supabase.from('survivors').select('id, name, is_active, eliminated_episode, elimination_order').eq('season_id', seasonId),
+      supabase.from('survivors').select('id, name, is_active, is_playable, eliminated_episode, elimination_order').eq('season_id', seasonId),
       supabase.from('managers').select('id, name').eq('season_id', seasonId),
       supabase.from('weekly_picks')
         .select('manager_id, episode, reward_pick_id, immunity_pick_id, going_home_pick_id, mop_pick_id, title_pick_id, chip, chip_slot, hedge_alt_id, pool_pick_id, pool_backdoor_id')
@@ -225,9 +225,9 @@ export async function POST(request: NextRequest) {
 
       for (const mgr of managers) {
         const existing: any = (existingPool || []).find((p: any) => p.manager_id === mgr.id);
-        if (existing?.status === 'burnt') continue;
+        // Burnt (no unused survivors left) comes from the walk too, so re-running restores it.
         const walk = walkPool(picksByMgrEp[mgr.id] || {}, survivorMap, !!existing?.has_immunity_idol, episode);
-        const finalStatus: 'active' | 'drowned' | 'finished' = isFinaleRun && walk.status === 'active' ? 'finished' : walk.status;
+        const finalStatus: 'active' | 'drowned' | 'burnt' | 'finished' = isFinaleRun && walk.status === 'active' ? 'finished' : walk.status;
         const { error } = await supabase.from('pool_status').upsert(
           { season_id: seasonId, manager_id: mgr.id, status: finalStatus, weeks_survived: walk.weeksSurvived, drowned_episode: walk.drownedEpisode, idol_used: walk.idolUsed },
           { onConflict: 'season_id,manager_id' },

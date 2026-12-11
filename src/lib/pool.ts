@@ -14,18 +14,24 @@
 //     Advance button's auto-drown on the next calculate.]
 //   - Drowned + backdoor pick eliminated that episode → Active again, WITHOUT
 //     incrementing weeks_survived.
+//   - Active + NO pool pick + every survivor still in the game going into the
+//     episode already used → Burnt ("No valid picks left = Burnt", rules page).
+//     Burnt is final: no drown, no backdoor, weeks_survived stops where it was.
+//     [S51 fix: nothing set Burnt before, so the pick card demanded a pool pick
+//     the manager could not make (Samin and Cassie, finale).]
 //   - Dynasty Immunity Idol [S51: now automated]: the holder's first eliminated
 //     pool pick while Active does not drown them. They stay Active, the week
 //     counts as survived, and the idol is used up. It does not cover a
 //     missing pick. Derived on every walk, so re-running is safe.
 // =============================================================================
 
-export type PoolWeekType = 'safe' | 'idol' | 'drowned' | 'missed' | 'backdoor_hit' | 'backdoor_miss' | 'none';
+export type PoolWeekType = 'safe' | 'idol' | 'drowned' | 'missed' | 'burnt' | 'backdoor_hit' | 'backdoor_miss' | 'none';
+export type PoolWalkStatus = 'active' | 'drowned' | 'burnt';
 
 export interface PoolWeek { episode: number; type: PoolWeekType; survivorId: string | null }
 
 export interface PoolWalkResult {
-  status: 'active' | 'drowned';
+  status: PoolWalkStatus;
   weeksSurvived: number;
   drownedEpisode: number | null;
   idolUsed: boolean;
@@ -33,10 +39,23 @@ export interface PoolWalkResult {
   weeks: PoolWeek[];
 }
 
-export interface PoolSurvivor { id: string; is_active: boolean; eliminated_episode: number | null }
+/** Pass is_playable (or only playable survivors): Jeff is "active" but never a pool option. */
+export interface PoolSurvivor { id: string; is_active: boolean; eliminated_episode: number | null; is_playable?: boolean }
 export interface PoolPick { pool_pick_id: string | null; pool_backdoor_id: string | null }
 
 export const POOL_FIRST_EPISODE = 2;
+
+/** Survivors a manager could still pick going into `episode`: in the game then, and not used by them before. */
+export function poolOptionsLeft(
+  survivors: Map<string, PoolSurvivor>,
+  usedIds: Set<string>,
+  episode: number,
+): PoolSurvivor[] {
+  return [...survivors.values()].filter(s =>
+    s.is_playable !== false &&
+    (s.is_active || (s.eliminated_episode !== null && s.eliminated_episode >= episode)) &&
+    !usedIds.has(s.id));
+}
 
 export function walkPool(
   picksByEpisode: Record<number, PoolPick | undefined>,
@@ -44,23 +63,32 @@ export function walkPool(
   hasIdol: boolean,
   throughEpisode: number,
 ): PoolWalkResult {
-  let status: 'active' | 'drowned' = 'active';
+  let status: PoolWalkStatus = 'active';
   let weeksSurvived = 0;
   let drownedEpisode: number | null = null;
   let idolUsed = false;
   let idolEpisode: number | null = null;
   const weeks: PoolWeek[] = [];
+  const used = new Set<string>();
 
   for (let ep = POOL_FIRST_EPISODE; ep <= throughEpisode; ep++) {
     const pick = picksByEpisode[ep];
 
-    if (status === 'active') {
+    if (status === 'burnt') {
+      weeks.push({ episode: ep, type: 'none', survivorId: null });
+    } else if (status === 'active') {
+      if (!pick?.pool_pick_id && poolOptionsLeft(survivors, used, ep).length === 0) {
+        status = 'burnt';
+        weeks.push({ episode: ep, type: 'burnt', survivorId: null });
+        continue;
+      }
       if (!pick?.pool_pick_id) {
         status = 'drowned';
         drownedEpisode = ep;
         weeks.push({ episode: ep, type: 'missed', survivorId: null });
         continue;
       }
+      used.add(pick.pool_pick_id);
       const s = survivors.get(pick.pool_pick_id);
       const eliminatedThisEpOrEarlier = !!s && !s.is_active && s.eliminated_episode !== null && s.eliminated_episode <= ep;
       if (!eliminatedThisEpOrEarlier) {
