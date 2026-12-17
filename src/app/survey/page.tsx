@@ -19,6 +19,8 @@ import { Page, PageHeader, Card, CardHeader, Badge, Button, Callout, cn } from '
 import { IconCheck } from '@/components/ui/icons';
 
 const draftKey = (managerId: string) => `survivor-ooo-exit-survey:${SEASON_ID}:${managerId}`;
+// What this device last sent, so we can tell a finished survey from one with edits still to send.
+const sentKey = (managerId: string) => `${draftKey(managerId)}:sent`;
 const INPUT = 'w-full rounded-xl bg-canvas border border-line px-3 py-2.5 text-[15px] text-ink placeholder:text-faint focus:outline-none focus:border-accent';
 
 function Question({ q, value, onChange, others, n }: { q: SurveyQuestion; value: string | number | undefined; onChange: (v: string | number | undefined) => void; others: string[]; n: number }) {
@@ -73,19 +75,24 @@ function SurveyContent() {
   const [hadDraft, setHadDraft] = useState(false);
 
   // Restore this device's copy, then ask the server whether a response is on file.
+  // Keyed on the manager's id (not the object) so a re-render never re-runs it mid-edit.
+  const managerId = manager?.id;
   useEffect(() => {
-    if (!manager) return;
+    if (!managerId) return;
     let local: SurveyAnswers = {};
-    try { local = JSON.parse(localStorage.getItem(draftKey(manager.id)) || '{}') || {}; } catch { /* ignore a corrupt draft */ }
+    let sent: string | null = null;
+    try { local = JSON.parse(localStorage.getItem(draftKey(managerId)) || '{}') || {}; sent = localStorage.getItem(sentKey(managerId)); } catch { /* ignore a corrupt draft */ }
+    // Answers typed here that haven't been sent yet: keep the form open, whatever the server says.
+    const unsent = Object.keys(local).length > 0 && JSON.stringify(local) !== sent;
     setAnswers(local);
     setHadDraft(Object.keys(local).length > 0);
     setLoaded(true);
     fetch('/api/survey').then(r => r.json()).then(d => {
-      const at = d?.submittedAt?.[manager.id] ?? null;
+      const at = d?.submittedAt?.[managerId] ?? null;
       setStatus({ submittedAt: at, unavailable: !!d?.unavailable });
-      if (at) setMode('done');
+      if (at && !unsent) setMode('done');
     }).catch(() => setStatus({ submittedAt: null, unavailable: false }));
-  }, [manager]);
+  }, [managerId]);
 
   // Autosave the draft on this device
   useEffect(() => {
@@ -105,6 +112,7 @@ function SurveyContent() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) { setError(data.error || 'Could not save your answers. Try again.'); return; }
       setStatus({ submittedAt: data.updatedAt, unavailable: false });
+      try { localStorage.setItem(sentKey(manager.id), JSON.stringify(answers)); } catch { /* storage full or blocked */ }
       setMode('done');
       window.scrollTo({ top: 0 });
     } catch { setError('Could not reach the server. Your answers are still saved on this device — try again.'); }
@@ -135,7 +143,7 @@ function SurveyContent() {
             <Callout tone="accent" className="mb-4">
               You submitted on {when}. {answered === 0
                 ? 'Your answers aren’t stored on this device, so the form is blank — submitting again from here replaces what you sent.'
-                : 'Submitting again replaces your earlier answers.'}
+                : 'You have changes here that haven’t been sent — press Resubmit to replace your earlier answers.'}
             </Callout>
           )}
           <div className="space-y-4">
