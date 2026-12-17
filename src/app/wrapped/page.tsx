@@ -1,7 +1,8 @@
 'use client';
 
 // ============================================================
-// Season Wrapped — /wrapped  (?m=<managerId> to see someone else's)
+// Season Wrapped — /wrapped  (?m=<managerId> to see someone else's,
+// ?m=league for the whole league's season and everyone's honour)
 // A tap-through story of one manager's season: cards, favourite
 // castaways, calls landed, the crowd, head-to-head, chips, the side
 // games, a persona and the final finish. Numbers come from lib/wrapped.ts.
@@ -34,6 +35,10 @@ const Tile = ({ label, children, className }: { label?: React.ReactNode; childre
 );
 const Face = ({ s, size = 88 }: { s: WSurvivor; size?: number }) => <SurvivorAvatar name={s.name} tribe={s.tribe} photoUrl={s.photo_url} size={size} />;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const joinNames = (names: string[]) => names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+const LEAGUE = 'league';   // the ?m= value for the league's Wrapped
+/** A scoreline: "45–30", or "50 to −5" when a card went negative (a dash next to a minus sign is unreadable). */
+const scoreline = (a: number, b: number) => (a < 0 || b < 0 ? `${String(a).replace('-', '−')} to ${String(b).replace('-', '−')}` : `${a}–${b}`);
 
 interface Slide { key: string; bg: string; body: React.ReactNode }
 
@@ -162,8 +167,8 @@ function buildSlides(w: Wrapped, isMe: boolean, league: WrappedLeague): Slide[] 
     <Big className="!text-[68px]">{w.h2h.won}-{w.h2h.drawn}-{w.h2h.lost}</Big>
     <Body>{plural(w.h2h.points, 'point')}{w.h2h.rank ? <> — <Pop>{formatRank(w.h2h.rank)}</Pop> in the table</> : null}.{w.h2h.streak >= 2 ? ` Best run: ${w.h2h.streak} wins in a row.` : ''}</Body>
     <div className="space-y-2">
-      {w.h2h.biggestWin && <Tile label="Biggest win">Beat <b>{w.h2h.biggestWin.opponentName}</b> {w.h2h.biggestWin.myCard}–{w.h2h.biggestWin.theirCard} in Episode {w.h2h.biggestWin.episode}.</Tile>}
-      {w.h2h.worstLoss && <Tile label="Roughest night">Lost to <b>{w.h2h.worstLoss.opponentName}</b> {w.h2h.worstLoss.myCard}–{w.h2h.worstLoss.theirCard} in Episode {w.h2h.worstLoss.episode}.</Tile>}
+      {w.h2h.biggestWin && <Tile label="Biggest win">Beat <b>{w.h2h.biggestWin.opponentName}</b> {scoreline(w.h2h.biggestWin.myCard, w.h2h.biggestWin.theirCard)} in Episode {w.h2h.biggestWin.episode}.</Tile>}
+      {w.h2h.worstLoss && <Tile label="Roughest night">Lost to <b>{w.h2h.worstLoss.opponentName}</b> {scoreline(w.h2h.worstLoss.myCard, w.h2h.worstLoss.theirCard)} in Episode {w.h2h.worstLoss.episode}.</Tile>}
       <Tile label="The schedule">{w.h2h.luck >= 0.5 ? <>Kind. <b>{fmtSigned(w.h2h.luck)}</b> wins more than {your} cards earned against the whole league.</> : w.h2h.luck <= -0.5 ? <>Cruel. <b>{fmtSigned(w.h2h.luck)}</b> wins versus what {your} cards earned against the whole league.</> : <>Fair. {Your} record is what {your} cards deserved.</>}</Tile>
       {w.h2h.allPlayGames > 0 && <Tile label="Against everyone, every week">{Your} cards beat <b>{Math.round((w.h2h.allPlayWon / w.h2h.allPlayGames) * 100)}%</b> of the cards they faced.</Tile>}
     </div>
@@ -229,8 +234,176 @@ function buildSlides(w: Wrapped, isMe: boolean, league: WrappedLeague): Slide[] 
   return slides;
 }
 
-function Story({ w, isMe, league }: { w: Wrapped; isMe: boolean; league: WrappedLeague }) {
-  const slides = useMemo(() => buildSlides(w, isMe, league), [w, isMe, league]);
+function buildLeagueSlides(data: WrappedLeague, meId?: string): Slide[] {
+  const L = data.league;
+  const slides: Slide[] = [];
+  const you = (id: string, name: string) => (id === meId ? `${name} (you)` : name);
+  const champion = L.table[0];
+  const maxAvg = Math.max(1, ...L.byEpisode.map(e => e.average));
+  const cardHolders = (c: NonNullable<typeof L.bestCard>) => c.holders.length === 1 ? `${c.holders[0].name}, Episode ${c.holders[0].episode}` : joinNames(c.holders.map(h => `${h.name} (E${h.episode})`));
+
+  // 1 — cover
+  slides.push({ key: 'l-cover', bg: 'bg-wrap-6', body: (<>
+    <Kicker>{data.seasonName} · Fantasy</Kicker>
+    <div className="text-6xl">🏝️</div>
+    <Headline className="!text-[40px] !leading-[1.02]">The League&apos;s Season <span className="text-wrap-pop">Wrapped</span></Headline>
+    <Body>{plural(L.managers, 'manager')}. {plural(L.weeks, 'week')}. {plural(L.picksMade, 'pick')}. One champion.</Body>
+    <Body className="!text-wrap-on/80">Tap the right side to keep going →</Body>
+  </>) });
+
+  // 2 — the numbers
+  slides.push({ key: 'l-points', bg: 'bg-wrap-1', body: (<>
+    <Kicker>The scoreboard</Kicker>
+    <Body>Together, the league put up</Body>
+    <Big>{L.cardPoints.toLocaleString()}</Big>
+    <Body>card points across {plural(L.weeks, 'week')} — an average card of <Pop>{L.averageCard}</Pop>.</Body>
+    <div className="grid grid-cols-3 gap-2">
+      <Tile label="Calls landed"><span className="text-xl font-bold num">{L.hits}</span><span className="text-xs text-wrap-on/80"> /{L.attempts}</span></Tile>
+      <Tile label="Hit rate"><span className="text-xl font-bold num">{L.attempts ? Math.round((L.hits / L.attempts) * 100) : 0}%</span></Tile>
+      <Tile label="Chips paid off"><span className="text-xl font-bold num">{L.chipsPaid}</span><span className="text-xs text-wrap-on/80"> /{L.chipsPlayed}</span></Tile>
+    </div>
+  </>) });
+
+  // 3 — the weeks
+  if (L.bestWeek) slides.push({ key: 'l-weeks', bg: 'bg-wrap-4', body: (<>
+    <Kicker>The league&apos;s big night</Kicker>
+    <Headline>Episode {L.bestWeek.episode} paid everybody</Headline>
+    {L.bestWeek.title && <Body className="italic">&ldquo;{L.bestWeek.title}&rdquo;</Body>}
+    <Body>The average card scored <Pop>{L.bestWeek.average}</Pop>{L.worstWeek ? <> — against {L.worstWeek.average} in Episode {L.worstWeek.episode}, the toughest week</> : null}.</Body>
+    <div>
+      <div className="flex items-end gap-1 h-14" aria-hidden>
+        {L.byEpisode.map(e => (
+          <div key={e.episode} className={cn('flex-1 rounded-t-[3px]', e.episode === L.bestWeek!.episode ? 'bg-wrap-pop' : e.episode === L.worstWeek?.episode ? 'bg-wrap-on/80' : 'bg-wrap-on/30')}
+            style={{ height: `${Math.max(6, (Math.max(0, e.average) / maxAvg) * 100)}%` }} />
+        ))}
+      </div>
+      <div className="flex gap-1 mt-1 text-[9px] text-wrap-on/80 num">{L.byEpisode.map(e => <span key={e.episode} className="flex-1 text-center">{e.episode}</span>)}</div>
+    </div>
+    {L.bestCard && <Tile label="Card of the season"><b>{L.bestCard.total}</b> points — {cardHolders(L.bestCard)}.</Tile>}
+    {L.worstCard && <Tile label="The one to forget"><b>{L.worstCard.total}</b> points — {cardHolders(L.worstCard)}.</Tile>}
+  </>) });
+
+  // 4 — the league's castaway
+  if (L.favourite) slides.push({ key: 'l-favourite', bg: 'bg-wrap-2', body: (<>
+    <Kicker>The league&apos;s ride or die</Kicker>
+    <Face s={L.favourite.survivor} size={104} />
+    <Headline>The league backed {L.favourite.survivor.name} <span className="text-wrap-pop">{L.favourite.count}&nbsp;times</span></Headline>
+    <Body>across Reward, Immunity and Most Other Points — for <Pop>{plural(L.favourite.points, 'point')}</Pop> in return.</Body>
+    {L.mvp && (L.mvp.survivor.id === L.favourite.survivor.id
+      ? <Tile label="Most valuable castaway">Also the top earner: nobody put more points on the league&apos;s cards.</Tile>
+      : <Tile label="Most valuable castaway"><span className="flex items-center gap-2"><Face s={L.mvp.survivor} size={30} /><span><b>{L.mvp.survivor.name}</b> earned the league {plural(L.mvp.points, 'point')} from {plural(L.mvp.count, 'pick')}.</span></span></Tile>)}
+  </>) });
+
+  // 5 — going home
+  if (L.mostWanted) slides.push({ key: 'l-boots', bg: 'bg-wrap-6', body: (<>
+    <Kicker>The hit list</Kicker>
+    <Face s={L.mostWanted.survivor} size={88} />
+    <Headline>{L.mostWanted.survivor.name} was picked to go home <span className="text-wrap-pop">{plural(L.mostWanted.count, 'time')}</span></Headline>
+    <Body>{L.mostWanted.hits > 0 ? <>The league&apos;s most wanted. {L.mostWanted.hits === 1 ? 'One of those picks' : `${L.mostWanted.hits} of those picks`} came the week it actually happened.</> : <>The league&apos;s most wanted, and it never once landed on cue.</>}</Body>
+    {L.calledBoot && L.calledBoot.callers > 0 && <Tile label="Everybody saw it coming"><b>{L.calledBoot.survivor.name}</b>, Episode {L.calledBoot.episode} — called by {L.calledBoot.callers} of {plural(L.managers, 'manager')}.</Tile>}
+    {L.blindside && L.blindside.survivor.id !== L.calledBoot?.survivor.id && <Tile label="The blindside"><b>{L.blindside.survivor.name}</b>, Episode {L.blindside.episode} — {L.blindside.callers === 0 ? 'nobody called it' : `only ${L.blindside.callers} called it`}{L.blindside.backers > 0 ? <>, while the league picked them {plural(L.blindside.backers, 'time')} to score that week</> : null}.</Tile>}
+  </>) });
+
+  // 6 — head to head
+  slides.push({ key: 'l-h2h', bg: 'bg-wrap-4', body: (<>
+    <Kicker>Head to head</Kicker>
+    <Headline><span className="text-wrap-pop">{joinNames(L.h2h.leaders)}</span> topped the table</Headline>
+    <Body>{plural(L.h2h.points, 'point')}{L.h2h.leaders.length === 1 && L.h2h.record ? <> from a {L.h2h.record} record</> : null}.</Body>
+    <div className="space-y-2">
+      {L.h2h.blowout && <Tile label="Biggest blowout"><b>{L.h2h.blowout.winner}</b> beat {L.h2h.blowout.loser} {scoreline(L.h2h.blowout.winnerCard, L.h2h.blowout.loserCard)} in Episode {L.h2h.blowout.episode}.</Tile>}
+      {L.h2h.closest && <Tile label="Closest game">{L.h2h.closest.margin === 0
+        ? <><b>{L.h2h.closest.winner}</b> and <b>{L.h2h.closest.loser}</b> drew {scoreline(L.h2h.closest.winnerCard, L.h2h.closest.loserCard)} in Episode {L.h2h.closest.episode}.</>
+        : <><b>{L.h2h.closest.winner}</b> edged {L.h2h.closest.loser} {scoreline(L.h2h.closest.winnerCard, L.h2h.closest.loserCard)} in Episode {L.h2h.closest.episode}.</>}</Tile>}
+      {L.h2h.lucky && <Tile label="Kindest schedule"><b>{L.h2h.lucky.name}</b> — {fmtSigned(L.h2h.lucky.luck)} wins more than the cards earned against everyone.</Tile>}
+      {L.h2h.robbed && <Tile label="Cruellest schedule"><b>{L.h2h.robbed.name}</b> — {fmtSigned(L.h2h.robbed.luck)} wins versus what the cards earned.</Tile>}
+    </div>
+  </>) });
+
+  // 7 — the crowd
+  if (L.crowd.twins) slides.push({ key: 'l-crowd', bg: 'bg-wrap-1', body: (<>
+    <Kicker>Great minds</Kicker>
+    <Headline><span className="text-wrap-pop">{L.crowd.twins.a} &amp; {L.crowd.twins.b}</span> were the pick twins</Headline>
+    <Body><Pop>{L.crowd.twins.same}</Pop> identical picks out of {L.crowd.twins.compared} — the closest pair in the league.</Body>
+    <div className="space-y-2">
+      {L.crowd.opposites && <Tile label="Polar opposites"><b>{L.crowd.opposites.a} &amp; {L.crowd.opposites.b}</b> — only {L.crowd.opposites.same} in common.</Tile>}
+      {L.crowd.couple && <Tile label="Most in sync at home"><b>{L.crowd.couple.a} &amp; {L.crowd.couple.b}</b> agreed on {L.crowd.couple.same} picks.</Tile>}
+      {L.crowd.maverick && L.crowd.maverick.solo > 0 && <Tile label="Went their own way"><b>{L.crowd.maverick.name}</b> made {plural(L.crowd.maverick.solo, 'pick')} nobody else did.</Tile>}
+      {L.crowd.chalk && <Tile label="Stuck with the crowd"><b>{L.crowd.chalk.name}</b> — {Math.round(L.crowd.chalk.rate * 100)}% of picks were the week&apos;s favourite.</Tile>}
+    </div>
+  </>) });
+
+  // 8 — pool + quinfecta
+  slides.push({ key: 'l-side', bg: 'bg-wrap-3', body: (<>
+    <Kicker>The side games</Kicker>
+    <Headline>🌊 <span className="text-wrap-pop">{joinNames(L.pool.winners)}</span> outlasted the Pool</Headline>
+    <Body>{plural(L.pool.weeks, 'week')} survived. {L.pool.afloat} of {L.managers} were still afloat at the finale.{L.pool.firstOut ? <> {joinNames(L.pool.firstOut.names)} went under first, in Episode {L.pool.firstOut.episode}.</> : null}{L.pool.cameBack.length > 0 ? <> {L.pool.cameBack.length === L.managers ? 'Everybody' : plural(L.pool.cameBack.length, 'manager')} came back through the Backdoor at least once.</> : null}</Body>
+    {L.quinfecta && (<>
+      <Headline className="!text-[22px]">🎯 Quinfecta: <span className="text-wrap-pop">{plural(L.quinfecta.score, 'point')}</span> was the top score</Headline>
+      <Body>{joinNames(L.quinfecta.winners)}{L.quinfecta.winners.length > 1 ? ' shared it' : ' took it'}. {L.quinfecta.perfect > 0 ? `${plural(L.quinfecta.perfect, 'manager')} called all five.` : 'Nobody called all five.'}</Body>
+      {L.quinfecta.winner && <Tile label="The winner"><span className="flex items-center gap-2"><Face s={L.quinfecta.winner} size={30} /><span><b>{L.quinfecta.calledWinner} of {L.quinfecta.entries}</b> had {L.quinfecta.winner.name} winning it all{L.quinfecta.favourite && L.quinfecta.favourite.survivor.id !== L.quinfecta.winner.id && L.quinfecta.favourite.count > L.quinfecta.calledWinner ? <>; the league&apos;s favourite was {L.quinfecta.favourite.survivor.name} ({L.quinfecta.favourite.count})</> : null}.</span></span></Tile>}
+    </>)}
+  </>) });
+
+  // 9 — couples
+  if (L.couples.length > 0) slides.push({ key: 'l-couples', bg: 'bg-wrap-2', body: (<>
+    <Kicker>Couples</Kicker>
+    <div className="text-5xl">💞</div>
+    <Headline><span className="text-wrap-pop">{L.couples[0].label}</span> are the top couple</Headline>
+    <Body><Pop>{fmtPts(Math.round(L.couples[0].points * 100) / 100)}</Pop> championship points between them.</Body>
+    <div className="space-y-1.5">
+      {L.couples.slice(1).map((c, i) => (
+        <div key={c.label} className="flex items-baseline justify-between gap-3 rounded-xl bg-wrap-on/10 px-3 py-1.5 text-sm">
+          <span><span className="text-wrap-on/80 text-xs num mr-2">{formatRank(i + 2)}</span>{c.label}</span>
+          <span className="num font-semibold">{fmtPts(Math.round(c.points * 100) / 100)}</span>
+        </div>
+      ))}
+    </div>
+  </>) });
+
+  // 10+ — an honour for everybody, four to a slide, in finishing order
+  const HONOURS_PER_SLIDE = 4;
+  const honourPages = Math.ceil(L.honours.length / HONOURS_PER_SLIDE);
+  for (let p = 0; p < honourPages; p++) {
+    slides.push({ key: `l-honours-${p}`, bg: p % 2 === 0 ? 'bg-wrap-5' : 'bg-wrap-1', body: (<>
+      <Kicker>League honours · {p + 1} of {honourPages}</Kicker>
+      {p === 0 && <Headline>One for <span className="text-wrap-pop">everybody</span></Headline>}
+      <div className="space-y-2">
+        {L.honours.slice(p * HONOURS_PER_SLIDE, (p + 1) * HONOURS_PER_SLIDE).map(h => (
+          <div key={h.managerId} className="rounded-2xl bg-wrap-on/10 px-3.5 py-2.5 flex items-start gap-3">
+            <span className="text-3xl leading-none mt-0.5" aria-hidden>{h.emoji}</span>
+            <span className="min-w-0">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-wrap-on/80">{h.title}</span>
+              <span className="block text-base font-bold leading-tight text-wrap-pop">{you(h.managerId, h.name)}</span>
+              <span className="block text-[13px] leading-snug text-wrap-on/85 mt-0.5">{h.line}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </>) });
+  }
+
+  // last — the final table
+  if (champion) slides.push({ key: 'l-final', bg: 'bg-wrap-6', body: (<>
+    <Kicker>{data.seasonName} · Final</Kicker>
+    <div className="text-5xl">🏆</div>
+    <Headline><span className="text-wrap-pop">{champion.name}</span> is the champion</Headline>
+    <Body>{fmtPts(champion.points)} championship points{L.table[1] ? <> — {fmtPts(Math.round((champion.points - L.table[1].points) * 100) / 100)} clear of {L.table[1].name}</> : null}.</Body>
+    <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+      {L.table.map(t => (
+        <div key={t.managerId} className={cn('flex items-baseline gap-2 rounded-lg px-2 py-1 text-sm', t.managerId === meId ? 'bg-wrap-on/20' : 'bg-wrap-on/10')}>
+          <span className="text-wrap-on/80 text-xs num w-7 shrink-0">{t.rank ? formatRank(t.rank) : '—'}</span>
+          <span className="flex-1 truncate font-semibold">{t.name}</span>
+          <span className="num text-wrap-on/85">{fmtPts(t.points)}</span>
+        </div>
+      ))}
+    </div>
+    <Body className="!text-wrap-on/80">See you next season.</Body>
+  </>) });
+
+  return slides;
+}
+
+function Story({ slides }: { slides: Slide[] }) {
   const [i, setI] = useState(0);
   const last = slides.length - 1;
   const go = useCallback((d: number) => setI(v => Math.min(last, Math.max(0, v + d))), [last]);
@@ -251,12 +424,12 @@ function Story({ w, isMe, league }: { w: Wrapped; isMe: boolean; league: Wrapped
       <div role="group" aria-roledescription="slide" aria-label={`Slide ${i + 1} of ${slides.length}`}
         onClick={e => { const box = e.currentTarget.getBoundingClientRect(); go(e.clientX - box.left < box.width / 3 ? -1 : 1); }}
         className={cn('relative rounded-[28px] overflow-hidden text-wrap-on select-none cursor-pointer shadow-pop transition-colors duration-500', slide.bg)}
-        style={{ height: 'min(660px, calc(100dvh - 208px - var(--tabbar-h)))', minHeight: 440 }}>
+        style={{ height: 'min(660px, calc(100dvh - 208px - var(--tabbar-h)))', minHeight: 540 }}>
         {/* progress */}
         <div className="absolute top-0 inset-x-0 z-10 flex gap-1 px-4 pt-3">
           {slides.map((s, n) => <span key={s.key} className={cn('h-1 flex-1 rounded-full', n <= i ? 'bg-wrap-on' : 'bg-wrap-on/30')} />)}
         </div>
-        <div key={slide.key} className="wrap-slide h-full overflow-y-auto px-6 pt-10 pb-6 flex flex-col justify-center gap-3.5">
+        <div key={slide.key} className="wrap-slide h-full overflow-y-auto px-6 pt-[26px] pb-[10px] flex flex-col gap-3.5 before:content-[''] before:flex-1 after:content-[''] after:flex-1">
           {slide.body}
         </div>
       </div>
@@ -283,21 +456,24 @@ function WrappedContent() {
   useEffect(() => { if (seasonOver) loadWrapped().then(setLeague).catch(e => setError(e?.message || 'Could not load')); }, [seasonOver]);
 
   const who = params.get('m') || manager?.id || '';
-  const w = league?.byManager[who] ?? (manager ? league?.byManager[manager.id] : undefined);
+  const showLeague = who === LEAGUE;
+  const w = showLeague ? undefined : league?.byManager[who] ?? (manager ? league?.byManager[manager.id] : undefined);
   const isMe = !!w && w.managerId === manager?.id;
+  const slides = useMemo(() => !league ? null : showLeague ? buildLeagueSlides(league, manager?.id) : w ? buildSlides(w, isMe, league) : null, [league, showLeague, w, isMe, manager?.id]);
 
   return (
     <Page width="md">
       <div className="flex items-end justify-between gap-3 flex-wrap mb-4 mx-auto max-w-[420px]">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-ink">Season Wrapped</h1>
-          <p className="text-sm text-muted mt-0.5">{season?.name ?? ''}{w ? ` · ${isMe ? 'yours' : `${w.name}'s`}` : ''}</p>
+          <p className="text-sm text-muted mt-0.5">{season?.name ?? ''}{showLeague ? ' · the league' : w ? ` · ${isMe ? 'yours' : `${w.name}'s`}` : ''}</p>
         </div>
         {league && (
           <label className="text-xs text-muted flex items-center gap-2">
             <span className="sr-only sm:not-sr-only">Whose</span>
-            <select value={w?.managerId ?? ''} onChange={e => router.replace(e.target.value === manager?.id ? '/wrapped' : `/wrapped?m=${e.target.value}`)}
+            <select value={showLeague ? LEAGUE : w?.managerId ?? ''} onChange={e => router.replace(e.target.value === manager?.id ? '/wrapped' : `/wrapped?m=${e.target.value}`)}
               className="h-9 rounded-lg bg-raised border border-line px-2 text-sm font-semibold text-ink" aria-label="Whose Wrapped to show">
+              <option value={LEAGUE}>🏝️ The League</option>
               {league.managers.map(m => <option key={m.id} value={m.id}>{m.id === manager?.id ? `${m.name} (you)` : m.name}</option>)}
             </select>
           </label>
@@ -307,13 +483,15 @@ function WrappedContent() {
       {seasonLoading ? <Skeleton className="h-[520px] w-full max-w-[420px] mx-auto rounded-[28px]" />
         : !seasonOver ? <EmptyState icon="🎁" title="Still wrapping…">Your Season Wrapped unwraps as soon as the finale is scored.</EmptyState>
         : error ? <EmptyState icon="⚠️" title="Couldn't load your Wrapped">{error}</EmptyState>
-        : !w ? <Skeleton className="h-[520px] w-full max-w-[420px] mx-auto rounded-[28px]" />
+        : !slides ? <Skeleton className="h-[520px] w-full max-w-[420px] mx-auto rounded-[28px]" />
         : (<>
-          <Story key={w.managerId} w={w} isMe={isMe} league={league!} />
+          <Story key={showLeague ? LEAGUE : w!.managerId} slides={slides} />
           <div className="mx-auto max-w-[420px] mt-5 flex items-center justify-center gap-2 flex-wrap">
             <Button href="/survey" variant="secondary" size="sm">📝 Exit survey</Button>
             <Button href="/leaderboard" variant="ghost" size="sm">Final standings</Button>
-            <Button href={`/managers/${w.managerId}`} variant="ghost" size="sm">{isMe ? 'My season in detail' : `${w.name}'s season`}</Button>
+            {showLeague
+              ? <Button href="/wrapped" variant="ghost" size="sm">Your Wrapped</Button>
+              : <><Button href={`/wrapped?m=${LEAGUE}`} variant="ghost" size="sm">League Wrapped</Button><Button href={`/managers/${w!.managerId}`} variant="ghost" size="sm">{isMe ? 'My season in detail' : `${w!.name}'s season`}</Button></>}
           </div>
         </>)}
     </Page>

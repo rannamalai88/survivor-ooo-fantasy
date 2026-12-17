@@ -28,6 +28,7 @@ export interface StandingRow {
   fantasyRank: number | null;
   poolRank: number | null;
   quinfectaRank: number | null;
+  quinfectaScore: number;            // raw Quinfecta points (0 until the finale is scored)
   h2hPoints: number;
   rawCardPoints: number;
   played: number;
@@ -152,6 +153,7 @@ async function fetchStandings(): Promise<Standings> {
       fantasyRank: t.fantasy_rank ?? null,
       poolRank: t.pool_rank ?? null,
       quinfectaRank: t.quinfecta_rank ?? null,
+      quinfectaScore: Number(t.quinfecta_score || 0),
       h2hPoints: t.h2h_points || 0,
       rawCardPoints: t.raw_card_points || 0,
       played: matchResults.length,

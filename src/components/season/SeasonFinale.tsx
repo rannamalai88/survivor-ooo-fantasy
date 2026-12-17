@@ -1,13 +1,16 @@
 'use client';
 
 // ============================================================
-// End-of-season pieces for Home: the champion + podium hero and the
-// season honours. Shown once the finale is scored (season-context
-// `seasonOver`). Everything is read from the standings `calculate` wrote.
+// End-of-season pieces for Home: the champion + podium hero, the season
+// honours (league superlatives) and the league honours (one per manager —
+// the same list as the League Wrapped). Shown once the finale is scored
+// (season-context `seasonOver`). Read from the standings `calculate` wrote
+// and from lib/wrapped.ts.
 // ============================================================
 
 import Link from 'next/link';
 import { fmtPts, fmtSigned, type Standings, type StandingRow } from '@/lib/standings';
+import type { LeagueHonour } from '@/lib/wrapped';
 import { formatRank } from '@/lib/utils';
 import { Card, CardHeader, Badge, Button, ManagerAvatar, cn } from '@/components/ui';
 import { IconCheck } from '@/components/ui/icons';
@@ -122,6 +125,32 @@ export function SeasonHonours({ standings, soleSurvivor }: { standings: Standing
         {lucky && lucky.luck > 0 && <Honour icon="🍀" label="Luckiest schedule" who={lucky.name} sub={`${fmtSigned(lucky.luck)} wins vs all-play`} />}
         {unlucky && unlucky.luck < 0 && <Honour icon="😤" label="Most robbed" who={unlucky.name} sub={`${fmtSigned(unlucky.luck)} wins vs all-play`} />}
         {soleSurvivor && <Honour icon="👑" label="Sole Survivor" who={soleSurvivor} sub="Won the actual show" href="/survivors" />}
+      </div>
+    </Card>
+  );
+}
+
+/** One honour for every manager, in finishing order. Each opens that manager's Wrapped. */
+export function LeagueHonours({ honours, meId }: { honours: LeagueHonour[]; meId?: string }) {
+  if (!honours.length) return null;
+  return (
+    <Card>
+      <CardHeader title="League honours" subtitle="One for everybody" action={<Link href="/wrapped?m=league" className="text-accent font-semibold">League Wrapped</Link>} />
+      <div className="grid gap-2 sm:grid-cols-2">
+        {honours.map(h => {
+          const isMe = h.managerId === meId;
+          return (
+            <Link key={h.managerId} href={isMe ? '/wrapped' : `/wrapped?m=${h.managerId}`}
+              className={cn('rounded-xl px-3 py-2.5 flex items-start gap-3 transition-colors', isMe ? 'bg-accent/10 hover:bg-accent/15' : 'bg-raised/60 hover:bg-raised')}>
+              <span className="text-2xl leading-none mt-0.5" aria-hidden>{h.emoji}</span>
+              <span className="min-w-0">
+                <span className="block text-xs font-medium text-muted">{h.title}</span>
+                <span className="block text-base font-bold tracking-tight text-ink leading-snug">{h.name}{isMe ? ' (you)' : ''}{h.rank ? <span className="text-xs font-medium text-faint"> · {formatRank(h.rank)}</span> : null}</span>
+                <span className="block text-xs text-muted mt-0.5">{h.line}</span>
+              </span>
+            </Link>
+          );
+        })}
       </div>
     </Card>
   );

@@ -2,7 +2,7 @@
 
 // ============================================================
 // Standings — /leaderboard
-// Championship · Head to Head (with luck + all-play) · Weekly cards · Couples
+// Championship · Head to Head (with luck + all-play) · Weekly cards · Pool · Quinfecta · Couples
 // ============================================================
 
 import { useEffect, useMemo, useState } from 'react';
@@ -12,12 +12,14 @@ import { useSeason } from '@/hooks/useSeason';
 import { useSeasonContext } from '@/lib/season-context';
 import { loadStandings, fmtPts, fmtSigned, type Standings, type StandingRow } from '@/lib/standings';
 import { loadTitleOdds, fmtOdds, ODDS_SIMULATIONS, type TitleOdds } from '@/lib/title-odds';
-import { PLACEMENT_CURVE, WEIGHTS } from '@/lib/constants';
+import { PLACEMENT_CURVE, WEIGHTS, QUINFECTA_EXACT, QUINFECTA_ADJACENT, QUINFECTA_PERFECT_BONUS } from '@/lib/constants';
 import { formatRank } from '@/lib/utils';
-import { Page, PageHeader, Card, CardHeader, Segmented, ManagerAvatar, ResultPill, EmptyState, Skeleton, cn } from '@/components/ui';
+import { Page, PageHeader, Card, CardHeader, Segmented, Badge, ManagerAvatar, ResultPill, EmptyState, Skeleton, cn } from '@/components/ui';
 import { RankLines, Sparkline } from '@/components/charts';
 
-type Tab = 'championship' | 'h2h' | 'cards' | 'couples';
+type Tab = 'championship' | 'h2h' | 'cards' | 'pool' | 'quinfecta' | 'couples';
+const POOL_TONE: Record<string, 'positive' | 'negative' | 'neutral' | 'accent'> = { active: 'positive', finished: 'accent', drowned: 'negative', burnt: 'neutral' };
+const QUINFECTA_MAX = QUINFECTA_EXACT * 5 + QUINFECTA_PERFECT_BONUS;
 
 export default function LeaderboardPage() {
   const { manager } = useAuth();
@@ -33,6 +35,10 @@ export default function LeaderboardPage() {
 
   const byChampionship = useMemo(() => data ? [...data.rows].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || b.rawCardPoints - a.rawCardPoints) : [], [data]);
   const byH2H = useMemo(() => data ? [...data.rows].sort((a, b) => (a.fantasyRank ?? 99) - (b.fantasyRank ?? 99) || b.rawCardPoints - a.rawCardPoints) : [], [data]);
+
+  const byPool = useMemo(() => data ? [...data.rows].sort((a, b) => (a.poolRank ?? 99) - (b.poolRank ?? 99) || b.weeksSurvived - a.weeksSurvived || a.name.localeCompare(b.name)) : [], [data]);
+  const byQuinfecta = useMemo(() => data ? [...data.rows].sort((a, b) => (a.quinfectaRank ?? 99) - (b.quinfectaRank ?? 99) || a.name.localeCompare(b.name)) : [], [data]);
+  const quinfectaScored = !!data && data.rows.some(r => r.quinfectaRank !== null);
 
   const isMe = (r: StandingRow) => r.managerId === manager?.id;
   const latest = data?.scoredEpisodes[data.scoredEpisodes.length - 1];
@@ -54,7 +60,8 @@ export default function LeaderboardPage() {
       <PageHeader title={seasonOver ? 'Final standings' : 'Standings'} subtitle={`${season?.name ?? ''}${seasonOver ? ' · season complete' : latest ? ` · through Episode ${latest}` : ''}`} />
       <Segmented value={tab} onChange={setTab} className="mb-4" options={[
         { value: 'championship', label: 'Championship' }, { value: 'h2h', label: 'Head to Head' },
-        { value: 'cards', label: 'Weekly cards' }, { value: 'couples', label: 'Couples' },
+        { value: 'cards', label: 'Weekly cards' }, { value: 'pool', label: 'Pool' }, { value: 'quinfecta', label: 'Quinfecta' },
+        { value: 'couples', label: 'Couples' },
       ]} />
 
       {!data ? <Skeleton className="h-96 w-full" /> : data.scoredEpisodes.length === 0 ? (
@@ -158,6 +165,47 @@ export default function LeaderboardPage() {
             <div className="px-4 py-3 text-xs text-muted border-t border-line">Tap any score for its breakdown. Highlighted = top card that week.</div>
           </Card>
         )}
+
+        {tab === 'pool' && (
+          <Card padded={false} className="overflow-x-auto">
+            <table className="data-table">
+              <thead><tr><th>#</th><th>Manager</th><th>Status</th><th className="text-right">Weeks<span className="hidden sm:inline"> survived</span></th><th className="text-right" title={`Pool placement points × ${WEIGHTS.pool}`}>Champ<span className="hidden sm:inline"> pts</span></th></tr></thead>
+              <tbody>
+                {byPool.map(r => (
+                  <tr key={r.managerId} className={rowCls(r)}>
+                    <td className="num text-muted font-semibold w-10">{r.poolRank ? formatRank(r.poolRank) : '—'}</td>
+                    <NameCell r={r} />
+                    <td><Badge tone={POOL_TONE[r.poolStatus] || 'neutral'}>{r.poolStatus}</Badge>{r.idolUsed && <span className="ml-1.5" title="Dynasty Idol used">🛡️</span>}</td>
+                    <td className="num text-right font-bold text-ink">{r.weeksSurvived}</td>
+                    <td className="num text-right text-muted">{fmtPts(r.champPool)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="px-4 py-3 text-xs text-muted border-t border-line">Ranked by weeks survived; ties split the points for the places they share. <Link href="/pool" className="text-accent font-semibold whitespace-nowrap">Every pick on the Pool board</Link></div>
+          </Card>
+        )}
+
+        {tab === 'quinfecta' && (!quinfectaScored ? (
+          <EmptyState icon="🎯" title="The Quinfecta is scored after the finale.">Everyone&apos;s final five appears on the <Link href="/quinfecta" className="text-accent font-semibold">Quinfecta page</Link> once the finale locks.</EmptyState>
+        ) : (
+          <Card padded={false} className="overflow-x-auto">
+            <table className="data-table">
+              <thead><tr><th>#</th><th>Manager</th><th className="text-right" title={`Out of ${QUINFECTA_MAX}`}><span className="hidden sm:inline">Quinfecta </span>pts</th><th className="text-right" title={`Quinfecta placement points × ${WEIGHTS.quinfecta}`}>Champ<span className="hidden sm:inline"> pts</span></th></tr></thead>
+              <tbody>
+                {byQuinfecta.map(r => (
+                  <tr key={r.managerId} className={rowCls(r)}>
+                    <td className="num text-muted font-semibold w-10">{r.quinfectaRank ? formatRank(r.quinfectaRank) : '—'}</td>
+                    <NameCell r={r} />
+                    <td className="num text-right font-bold text-ink">{r.quinfectaScore}</td>
+                    <td className="num text-right text-muted">{fmtPts(r.champQuinfecta)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="px-4 py-3 text-xs text-muted border-t border-line">Exact place +{QUINFECTA_EXACT}, one place off +{QUINFECTA_ADJACENT}, all five exact +{QUINFECTA_PERFECT_BONUS} (max {QUINFECTA_MAX}). <Link href="/quinfecta" className="text-accent font-semibold whitespace-nowrap">Everyone&apos;s final five</Link></div>
+          </Card>
+        ))}
 
         {tab === 'couples' && (
           <Card padded={false} className="overflow-x-auto">

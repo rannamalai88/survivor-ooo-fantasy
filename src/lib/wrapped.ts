@@ -1,5 +1,7 @@
 // ============================================================
-// Season Wrapped — one manager's season in numbers (/wrapped).
+// Season Wrapped — one manager's season in numbers (/wrapped), plus the
+// league's season as a whole (`league`, shown as the "League" option there
+// and as everyone's honours on Home).
 // Client-side and read-only: everything is derived from rows the scoring
 // engine already wrote (score_lines, manager_scores, standings) plus the
 // picks for locked episodes. Computed for the whole league at once so each
@@ -44,7 +46,34 @@ export interface Wrapped {
   persona: { id: string; emoji: string; name: string; line: string };
 }
 
-export interface WrappedLeague { byManager: Record<string, Wrapped>; managers: { id: string; name: string }[]; seasonName: string; seasonNumber: number }
+/** One honour per manager — their persona, so it matches the persona slide in their own Wrapped. No two managers share one. */
+export interface LeagueHonour { managerId: string; name: string; rank: number | null; emoji: string; title: string; line: string }
+export interface LeagueGame { winner: string; loser: string; episode: number; winnerCard: number; loserCard: number; margin: number }
+export interface LeaguePair { a: string; b: string; same: number; compared: number }
+export interface LeagueBoot { survivor: WSurvivor; episode: number; callers: number; backers: number }   // callers: managers who picked them to go home that week; backers: managers who had them in Reward / Immunity / MOP
+export interface LeagueWrapped {
+  managers: number; weeks: number; picksMade: number; hits: number; attempts: number; cardPoints: number; averageCard: number;
+  chipsPlayed: number; chipsPaid: number;
+  table: { managerId: string; name: string; rank: number | null; points: number }[];
+  bestCard: { total: number; holders: { managerId: string; name: string; episode: number }[] } | null;
+  worstCard: { total: number; holders: { managerId: string; name: string; episode: number }[] } | null;   // cards that were actually submitted
+  byEpisode: { episode: number; title: string | null; average: number }[];
+  bestWeek: { episode: number; title: string | null; average: number } | null;
+  worstWeek: { episode: number; title: string | null; average: number } | null;
+  favourite: Tally | null;                       // most-picked in Reward / Immunity / MOP, league-wide
+  mvp: Tally | null;                             // earned the league the most points
+  mostWanted: (Tally & { hits: number }) | null; // most-picked to go home
+  calledBoot: LeagueBoot | null;                 // the boot the most managers called
+  blindside: LeagueBoot | null;                  // the boot the fewest called
+  h2h: { leaders: string[]; points: number; record: string; blowout: LeagueGame | null; closest: LeagueGame | null; lucky: { name: string; luck: number } | null; robbed: { name: string; luck: number } | null };
+  crowd: { twins: LeaguePair | null; opposites: LeaguePair | null; couple: LeaguePair | null; maverick: { name: string; solo: number } | null; chalk: { name: string; rate: number } | null };
+  pool: { winners: string[]; weeks: number; afloat: number; firstOut: { names: string[]; episode: number } | null; cameBack: string[] };   // firstOut: the earliest week anyone went under (they may have come back); cameBack: returned through the Backdoor
+  quinfecta: { winners: string[]; score: number; perfect: number; winner: WSurvivor | null; calledWinner: number; entries: number; favourite: { survivor: WSurvivor; count: number } | null } | null;
+  couples: { label: string; points: number }[];
+  honours: LeagueHonour[];                       // in final-standings order
+}
+
+export interface WrappedLeague { byManager: Record<string, Wrapped>; managers: { id: string; name: string }[]; seasonName: string; seasonNumber: number; league: LeagueWrapped }
 
 const SLOT_META: Record<WrappedSlot, { label: string; icon: string }> = {
   ...Object.fromEntries(ROSTER_SLOTS.map(s => [s.key, { label: s.label, icon: s.icon }])),
@@ -297,10 +326,113 @@ async function fetchWrapped(): Promise<WrappedLeague> {
     };
   });
 
+  // ---- the league as a whole ----
+  const byRank = [...rows].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.name.localeCompare(b.name));
+  const allCards = raw.flatMap(x => x.cardList.map(c => ({ ...c, managerId: x.r.managerId, name: x.r.name })));
+  const submitted = allCards.filter(c => !c.missed);
+  const extreme = (list: typeof allCards, pick: (totals: number[]) => number) => {
+    if (!list.length) return null;
+    const total = pick(list.map(c => c.total));
+    return { total, holders: list.filter(c => c.total === total).map(c => ({ managerId: c.managerId, name: c.name, episode: c.episode })) };
+  };
+  const weekAvgs = cardEps.map(ep => ({ episode: ep, title: titleOf.get(ep) ?? null, average: standings.leagueAvg[ep] ?? 0 }));
+  const weeksByAvg = [...weekAvgs].sort((a, b) => b.average - a.average || a.episode - b.episode);
+
+  const cardLines = lines.filter(l => l.survivor_id && cardEps.includes(l.episode));
+  const leagueTally = (ls: typeof lines) => {
+    const m = new Map<string, Tally>();
+    for (const l of ls) {
+      const s = survById.get(l.survivor_id!); if (!s) continue;
+      const t = m.get(s.id) || { survivor: s, count: 0, points: 0 };
+      t.count++; t.points += l.total; m.set(s.id, t);
+    }
+    return [...m.values()];
+  };
+  const backedAll = leagueTally(cardLines.filter(l => BACKING.includes(l.slot as WrappedSlot)));
+  const ghAll = cardLines.filter(l => l.slot === 'going_home');
+  const wanted = leagueTally(ghAll).sort((a, b) => b.count - a.count || a.survivor.name.localeCompare(b.survivor.name))[0];
+  const boots: LeagueBoot[] = survivors.filter(s => s.is_playable && s.eliminated_episode && cardEps.includes(s.eliminated_episode) && survById.has(s.id)).map(s => ({
+    survivor: survById.get(s.id)!, episode: s.eliminated_episode as number,
+    callers: ghAll.filter(l => l.episode === s.eliminated_episode && l.survivor_id === s.id && l.multiplier > 1).length,
+    backers: BACKING.reduce((sum, slot) => sum + (popularity.get(`${s.eliminated_episode}|${slot}`)?.get(s.id) || 0), 0),
+  }));
+
+  // Each fixture once, from the higher card's side (a level game from the lower id's side)
+  const games: LeagueGame[] = rows.flatMap(r => r.results
+    .filter(g => g.myCard > g.theirCard || (g.myCard === g.theirCard && r.managerId < g.opponentId))
+    .map(g => ({ winner: r.name, loser: g.opponentName, episode: g.episode, winnerCard: g.myCard, loserCard: g.theirCard, margin: g.myCard - g.theirCard })));
+  const pairs = raw.flatMap((x, i) => raw.slice(i + 1).map(y => ({
+    a: x.r.name, b: y.r.name, aId: x.r.managerId, bId: y.r.managerId,
+    same: x.overlaps.find(o => o.id === y.r.managerId)?.same ?? 0, compared: Math.min(x.made, y.made),
+  }))).filter(p => p.compared > 0);
+  const bySame = [...pairs].sort((a, b) => b.same - a.same);
+  const couplePairs = bySame.filter(p => (coupleRes.data || []).some((c: any) => (c.manager1_id === p.aId && c.manager2_id === p.bId) || (c.manager1_id === p.bId && c.manager2_id === p.aId)));
+  const pairOut = (p: (typeof pairs)[number] | undefined): LeaguePair | null => (p ? { a: p.a, b: p.b, same: p.same, compared: p.compared } : null);
+  const best = <T,>(list: T[], score: (x: T) => number): T | undefined => [...list].sort((a, b) => score(b) - score(a))[0];
+
+  const fantasyTop = rows.filter(r => r.fantasyRank === 1);
+  const poolTop = rows.filter(r => r.poolRank === 1);
+  // The first week each manager went under, whether or not the Backdoor brought them back later
+  const firstUnder = raw.map(x => ({ name: x.r.name, episode: x.walk.weeks.find(w => w.type === 'drowned' || w.type === 'missed')?.episode ?? null })).filter(u => u.episode !== null) as { name: string; episode: number }[];
+  const firstOutEp = firstUnder.length ? Math.min(...firstUnder.map(u => u.episode)) : null;
+  const quinEntries = raw.filter(x => x.qPicks);
+  const winnerId = Object.keys(actualPlace).find(id => actualPlace[id] === 1) ?? null;
+  const winnerPicks = new Map<string, number>();
+  for (const x of quinEntries) { const id = x.qPicks![0]; if (id) winnerPicks.set(id, (winnerPicks.get(id) || 0) + 1); }
+  const favWinner = [...winnerPicks.entries()].sort((a, b) => b[1] - a[1])[0];
+  const allChips = raw.flatMap(x => x.chips);
+  const lucky = best(rows, r => r.luck), robbed = best(rows, r => -r.luck);
+  const maverick = best(raw, x => x.solo), chalk = best(raw, x => (x.made ? x.chalk / x.made : 0));
+  const hitsTotal = raw.reduce((s, x) => s + x.hits, 0);
+  const attemptsTotal = raw.reduce((s, x) => s + x.slotStats.reduce((t, y) => t + y.attempts, 0), 0);
+
+  const league: LeagueWrapped = {
+    managers: n, weeks: cardEps.length,
+    picksMade: raw.reduce((s, x) => s + x.made, 0), hits: hitsTotal, attempts: attemptsTotal,
+    cardPoints: allCards.reduce((s, c) => s + c.total, 0),
+    averageCard: allCards.length ? Math.round((allCards.reduce((s, c) => s + c.total, 0) / allCards.length) * 10) / 10 : 0,
+    chipsPlayed: allChips.length, chipsPaid: allChips.filter(c => c.good).length,
+    table: byRank.map(r => ({ managerId: r.managerId, name: r.name, rank: r.rank, points: r.championship })),
+    bestCard: extreme(allCards, t => Math.max(...t)), worstCard: extreme(submitted, t => Math.min(...t)),
+    byEpisode: weekAvgs, bestWeek: weeksByAvg[0] ?? null, worstWeek: weeksByAvg.length > 1 ? weeksByAvg[weeksByAvg.length - 1] : null,
+    favourite: [...backedAll].sort((a, b) => b.count - a.count || b.points - a.points)[0] ?? null,
+    mvp: [...backedAll].sort((a, b) => b.points - a.points || b.count - a.count)[0] ?? null,
+    mostWanted: wanted ? { ...wanted, hits: ghAll.filter(l => l.survivor_id === wanted.survivor.id && l.multiplier > 1).length } : null,
+    calledBoot: [...boots].sort((a, b) => b.callers - a.callers || a.episode - b.episode)[0] ?? null,
+    blindside: boots.length > 1 ? [...boots].sort((a, b) => a.callers - b.callers || b.backers - a.backers || b.episode - a.episode)[0] : null,
+    h2h: {
+      leaders: fantasyTop.map(r => r.name), points: fantasyTop[0]?.h2hPoints ?? 0, record: fantasyTop[0] ? `${fantasyTop[0].won}-${fantasyTop[0].drawn}-${fantasyTop[0].lost}` : '',
+      blowout: [...games].sort((a, b) => b.margin - a.margin || a.episode - b.episode)[0] ?? null,
+      closest: [...games].sort((a, b) => a.margin - b.margin || a.episode - b.episode)[0] ?? null,
+      lucky: lucky && lucky.luck > 0 ? { name: lucky.name, luck: lucky.luck } : null,
+      robbed: robbed && robbed.luck < 0 ? { name: robbed.name, luck: robbed.luck } : null,
+    },
+    crowd: {
+      twins: pairOut(bySame[0]), opposites: bySame.length > 1 ? pairOut(bySame[bySame.length - 1]) : null, couple: pairOut(couplePairs[0]),
+      maverick: maverick ? { name: maverick.r.name, solo: maverick.solo } : null,
+      chalk: chalk && chalk.made ? { name: chalk.r.name, rate: chalk.chalk / chalk.made } : null,
+    },
+    pool: {
+      winners: poolTop.map(r => r.name), weeks: poolTop[0]?.weeksSurvived ?? 0, afloat: rows.filter(r => r.poolStatus === 'finished').length,
+      firstOut: firstOutEp !== null ? { names: firstUnder.filter(u => u.episode === firstOutEp).map(u => u.name), episode: firstOutEp } : null,
+      cameBack: raw.filter(x => x.walk.weeks.some(w => w.type === 'backdoor_hit')).map(x => x.r.name),
+    },
+    quinfecta: quinReady && quinEntries.length ? {
+      winners: rows.filter(r => r.quinfectaRank === 1).map(r => r.name),
+      score: Math.max(...quinEntries.map(x => x.qScore?.total ?? 0)), perfect: quinEntries.filter(x => x.qScore?.perfect).length,
+      winner: winnerId ? survById.get(winnerId) ?? null : null,
+      calledWinner: winnerId ? winnerPicks.get(winnerId) || 0 : 0, entries: quinEntries.length,
+      favourite: favWinner && survById.get(favWinner[0]) ? { survivor: survById.get(favWinner[0])!, count: favWinner[1] } : null,
+    } : null,
+    couples: standings.couples.map(c => ({ label: c.label, points: c.championship })),
+    honours: byRank.map(r => { const p = byManager[r.managerId].persona; return { managerId: r.managerId, name: r.name, rank: r.rank, emoji: p.emoji, title: p.name, line: p.line }; }),
+  };
+
   return {
     byManager,
     managers: rows.map(r => ({ id: r.managerId, name: r.name })).sort((a, b) => a.name.localeCompare(b.name)),
     seasonName: season?.name ?? 'The season',
     seasonNumber: season?.number ?? 0,
+    league,
   };
 }

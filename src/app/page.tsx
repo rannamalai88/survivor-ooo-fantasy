@@ -11,7 +11,8 @@ import AuthGuard from '@/components/auth/AuthGuard';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase/client';
 import { SEASON_ID, PICK_CHIPS, CHIP_LAST_EP, CAST_SIZE } from '@/lib/constants';
-import { ChampionHero, SeasonHonours } from '@/components/season/SeasonFinale';
+import { ChampionHero, SeasonHonours, LeagueHonours } from '@/components/season/SeasonFinale';
+import { loadWrapped, type WrappedLeague } from '@/lib/wrapped';
 import { useSeasonContext } from '@/lib/season-context';
 import { loadStandings, fmtPts, fmtSigned, type Standings, type StandingRow } from '@/lib/standings';
 import { loadRecap, type Recap } from '@/lib/recap';
@@ -47,6 +48,7 @@ function HomeContent() {
   const { season, episode, seasonOver } = useSeasonContext();
   const [soleSurvivor, setSoleSurvivor] = useState<string | null>(null);
   const [surveyDone, setSurveyDone] = useState<boolean | null>(null);
+  const [wrapped, setWrapped] = useState<WrappedLeague | null>(null);
   const [standings, setStandings] = useState<Standings | null>(null);
   const [recap, setRecap] = useState<Recap | null>(null);
   const [odds, setOdds] = useState<TitleOdds | null>(null);
@@ -58,6 +60,7 @@ function HomeContent() {
   useEffect(() => { const iv = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(iv); }, []);
   useEffect(() => { loadStandings().then(setStandings).catch(console.error); }, []);
   useEffect(() => { loadTitleOdds().then(setOdds).catch(console.error); }, []);
+  useEffect(() => { if (seasonOver) loadWrapped().then(setWrapped).catch(console.error); }, [seasonOver]);
 
   useEffect(() => {
     if (!standings) return;
@@ -177,6 +180,7 @@ function HomeContent() {
         {/* ── Left column ── */}
         <div className="md:col-span-3 space-y-4">
           {seasonOver && standings && <SeasonHonours standings={standings} soleSurvivor={soleSurvivor} />}
+          {seasonOver && (wrapped ? <LeagueHonours honours={wrapped.league.honours} meId={manager?.id} /> : <Skeleton className="h-96 w-full" />)}
 
           {/* Last episode */}
           {!seasonOver && <Card>
