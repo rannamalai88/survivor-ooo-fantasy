@@ -46,7 +46,7 @@ export default function Nav() {
   const pathname = usePathname();
   const router = useRouter();
   const { manager, isCommissioner, logout } = useAuth();
-  const { season, episode } = useSeasonContext();
+  const { season, episode, seasonOver } = useSeasonContext();
   const countdown = useCountdown(episode?.lock_at ?? null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -82,9 +82,11 @@ export default function Nav() {
           </Link>
 
           {season && (
-            <Link href="/picks" className="inline-flex items-center gap-1.5 rounded-full bg-raised px-2.5 h-7 text-xs font-semibold text-muted hover:text-ink whitespace-nowrap">
-              <span className="text-ink">S{season.number} · Ep {season.current_episode}</span>
-              {countdown && <span className={countdown === 'locked' ? 'text-muted' : 'text-accent'}>{countdown === 'locked' ? '· locked' : `· ${countdown}`}</span>}
+            <Link href={seasonOver ? '/wrapped' : '/picks'} className="inline-flex items-center gap-1.5 rounded-full bg-raised px-2.5 h-7 text-xs font-semibold text-muted hover:text-ink whitespace-nowrap">
+              {seasonOver ? <span className="text-ink">S{season.number} · Final 🏆</span> : <>
+                <span className="text-ink">S{season.number} · Ep {season.current_episode}</span>
+                {countdown && <span className={countdown === 'locked' ? 'text-muted' : 'text-accent'}>{countdown === 'locked' ? '· locked' : `· ${countdown}`}</span>}
+              </>}
             </Link>
           )}
 

@@ -1,4 +1,4 @@
-import { IconHome, IconCard, IconSwords, IconTrophy, IconUsers, IconWaves, IconChips, IconSpark, IconBook, IconCrown, IconSettings, IconChart, IconTarget } from '@/components/ui/icons';
+import { IconHome, IconCard, IconSwords, IconTrophy, IconUsers, IconWaves, IconChips, IconSpark, IconBook, IconCrown, IconSettings, IconChart, IconTarget, IconGift, IconChat } from '@/components/ui/icons';
 
 export interface NavItem { href: string; label: string; icon: (p: { size?: number; className?: string }) => JSX.Element; match?: string[]; adminOnly?: boolean }
 
@@ -12,6 +12,7 @@ export const PRIMARY_NAV: NavItem[] = [
 
 // "More" menu on phones; the rest of the desktop bar
 export const SECONDARY_NAV: NavItem[] = [
+  { href: '/wrapped', label: 'Wrapped', icon: IconGift },
   { href: '/managers/me', label: 'My Season', icon: IconChart, match: ['/managers', '/my-team'] },
   { href: '/recap', label: 'Recap', icon: IconSpark },
   { href: '/survivors', label: 'Survivors', icon: IconUsers, match: ['/survivors', '/scoreboard'] },
@@ -20,6 +21,7 @@ export const SECONDARY_NAV: NavItem[] = [
   { href: '/chips', label: 'Chips', icon: IconChips },
   { href: '/rules', label: 'Rules', icon: IconBook },
   { href: '/dynasty', label: 'Dynasty', icon: IconCrown },
+  { href: '/survey', label: 'Survey', icon: IconChat },
   { href: '/admin', label: 'Admin', icon: IconSettings, adminOnly: true },
 ];
 

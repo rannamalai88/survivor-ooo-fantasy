@@ -102,6 +102,10 @@ export default function QuinfectaPage() {
   const topScore = resultsIn && board.length ? Math.max(...board.map(b => b.score?.total ?? 0)) : null;
   const finalFive = useMemo(() => Object.entries(actualPlace).sort((a, b) => a[1] - b[1]).map(([id]) => byId.get(id)).filter(Boolean) as Survivor[], [actualPlace, byId]);
   const maxPoints = QUINFECTA_EXACT * FINAL_N + QUINFECTA_PERFECT_BONUS;
+  // FSG can list two finishers at the same place (a tied 2nd leaves nobody 3rd), so label each
+  // by their real place rather than by position in the list.
+  const sharedPlaces = [...new Set(finalFive.map(s => actualPlace[s.id]))].filter(p => finalFive.filter(s => actualPlace[s.id] === p).length > 1);
+  const emptyPlaces = PLACES.map((_, i) => i + 1).filter(p => !finalFive.some(s => actualPlace[s.id] === p));
 
   return (
     <Page width="xl">
@@ -142,13 +146,15 @@ export default function QuinfectaPage() {
 
           {resultsIn && (
             <Card className="mb-4">
-              <CardHeader title="How it finished" />
+              <CardHeader title="How it finished" subtitle={sharedPlaces.length > 0
+                ? `${sharedPlaces.map(p => `${finalFive.filter(s => actualPlace[s.id] === p).map(s => s.name).join(' and ')} tied for ${PLACES[p - 1]}`).join('; ')}${emptyPlaces.length ? `, so nobody finished ${emptyPlaces.map(p => PLACES[p - 1]).join(' or ')} — a ${emptyPlaces.map(p => PLACES[p - 1]).join(' / ')}-place pick of either scores as one place off` : ''}.`
+                : undefined} />
               <div className="flex flex-wrap gap-x-5 gap-y-3">
-                {finalFive.map((s, i) => (
+                {finalFive.map(s => (
                   <Link key={s.id} href={`/survivors/${s.id}`} className="flex items-center gap-2 hover:underline decoration-line underline-offset-4">
                     <SurvivorAvatar name={s.name} tribe={s.tribe} photoUrl={s.photo_url} size={32} />
                     <div>
-                      <div className="text-[11px] font-semibold text-muted">{PLACES[i]}{i === 0 && ' · Sole Survivor 👑'}</div>
+                      <div className="text-[11px] font-semibold text-muted">{sharedPlaces.includes(actualPlace[s.id]) && 'Tied '}{PLACES[actualPlace[s.id] - 1]}{actualPlace[s.id] === 1 && ' · Sole Survivor 👑'}</div>
                       <div className="text-sm font-semibold text-ink">{s.name}</div>
                     </div>
                   </Link>

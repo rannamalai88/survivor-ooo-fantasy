@@ -33,6 +33,15 @@ module.exports = {
         'dina-on': token('dina-on'),
         tovuto: token('tovuto'),
         'tovuto-on': token('tovuto-on'),
+        // Season Wrapped stage (see globals.css)
+        'wrap-1': token('wrap-1'),
+        'wrap-2': token('wrap-2'),
+        'wrap-3': token('wrap-3'),
+        'wrap-4': token('wrap-4'),
+        'wrap-5': token('wrap-5'),
+        'wrap-6': token('wrap-6'),
+        'wrap-on': token('wrap-on'),
+        'wrap-pop': token('wrap-pop'),
       },
       boxShadow: {
         card: 'var(--shadow-card)',

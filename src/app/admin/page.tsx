@@ -7,6 +7,7 @@ import AuthGuard from '@/components/auth/AuthGuard';
 import { Card, Button, Segmented, TribeTag, cn } from '@/components/ui';
 import { SEASON_ID, SEASON_NUMBER } from '@/lib/constants';
 import { formatRank } from '@/lib/utils';
+import SurveyResults from '@/components/admin/SurveyResults';
 import { walkPool, missedPoolPick, POOL_FIRST_EPISODE, type PoolPick, type PoolSurvivor } from '@/lib/pool';
 
 // ============================================================
@@ -103,7 +104,7 @@ function AdminContent() {
   const [titleDrafts, setTitleDrafts] = useState<Record<number, string>>({});
   const [titleFetch, setTitleFetch] = useState<{ success: boolean; error?: string; updated?: { episode: number; title: string }[]; skipped?: string[] } | null>(null);
 
-  const [tab, setTab] = useState<'results' | 'title' | 'calculate' | 'season' | 'flags' | 'tools'>('results');
+  const [tab, setTab] = useState<'results' | 'title' | 'calculate' | 'season' | 'flags' | 'survey' | 'tools'>('results');
 
   // Flags ("This looks wrong") + recent activity
   const [activity, setActivity] = useState<ActivityRow[]>([]);
@@ -393,6 +394,7 @@ function AdminContent() {
         { value: 'calculate', label: '3 · Calculate' },
         { value: 'season', label: '4 · Advance' },
         { value: 'flags', label: `🚩 Flags${openFlags.length ? ` (${openFlags.length})` : ''}` },
+        { value: 'survey', label: '📝 Survey' },
         { value: 'tools', label: 'Tools' },
       ]} />
 
@@ -651,6 +653,9 @@ function AdminContent() {
           </div>
         </Card>
       </>)}
+
+      {/* ---- EXIT SURVEY ---- */}
+      {tab === 'survey' && <SurveyResults />}
 
       {/* ---- TOOLS ---- */}
       {tab === 'tools' && (

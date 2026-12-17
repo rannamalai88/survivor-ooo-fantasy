@@ -10,7 +10,8 @@ import Link from 'next/link';
 import AuthGuard from '@/components/auth/AuthGuard';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase/client';
-import { SEASON_ID, PICK_CHIPS, CHIP_LAST_EP } from '@/lib/constants';
+import { SEASON_ID, PICK_CHIPS, CHIP_LAST_EP, CAST_SIZE } from '@/lib/constants';
+import { ChampionHero, SeasonHonours } from '@/components/season/SeasonFinale';
 import { useSeasonContext } from '@/lib/season-context';
 import { loadStandings, fmtPts, fmtSigned, type Standings, type StandingRow } from '@/lib/standings';
 import { loadRecap, type Recap } from '@/lib/recap';
@@ -43,7 +44,9 @@ function Side({ row, name, me, align }: { row: StandingRow | undefined; name: st
 
 function HomeContent() {
   const { manager, managers } = useAuth();
-  const { season, episode } = useSeasonContext();
+  const { season, episode, seasonOver } = useSeasonContext();
+  const [soleSurvivor, setSoleSurvivor] = useState<string | null>(null);
+  const [surveyDone, setSurveyDone] = useState<boolean | null>(null);
   const [standings, setStandings] = useState<Standings | null>(null);
   const [recap, setRecap] = useState<Recap | null>(null);
   const [odds, setOdds] = useState<TitleOdds | null>(null);
@@ -78,6 +81,14 @@ function HomeContent() {
     })();
   }, [season, manager, episode]);
 
+  // Season over: who won the show, and whether this manager has done the exit survey
+  useEffect(() => {
+    if (!seasonOver || !manager) return;
+    supabase.from('survivors').select('name').eq('season_id', SEASON_ID).eq('elimination_order', CAST_SIZE).maybeSingle()
+      .then(({ data }) => setSoleSurvivor(data?.name ?? null));
+    fetch('/api/survey').then(r => r.json()).then(d => setSurveyDone(Array.isArray(d.submitted) && d.submitted.includes(manager.id))).catch(() => setSurveyDone(null));
+  }, [seasonOver, manager]);
+
   const me = standings?.rows.find(r => r.managerId === manager?.id);
   const oppId = fixture && manager ? (fixture.manager_a === manager.id ? fixture.manager_b : fixture.manager_a) : null;
   const opp = standings?.rows.find(r => r.managerId === oppId);
@@ -109,8 +120,11 @@ function HomeContent() {
 
   return (
     <Page width="lg">
+      {/* ── Season over: champion + podium ── */}
+      {seasonOver && (standings ? <ChampionHero standings={standings} meId={manager?.id} seasonName={season?.name ?? 'The season'} surveyDone={surveyDone} /> : <Skeleton className="h-80 w-full mb-4" />)}
+
       {/* ── Matchup hero ── */}
-      <Card className="mb-4 overflow-hidden" padded={false}>
+      {!seasonOver && <Card className="mb-4 overflow-hidden" padded={false}>
         <div className="px-4 sm:px-6 pt-4 sm:pt-5 pb-4 bg-gradient-to-br from-accent/10 via-transparent to-transparent">
           <div className="flex items-center gap-2 flex-wrap mb-4">
             <span className="text-xs font-semibold text-muted">{season?.name ?? <Skeleton className="h-3 w-20 inline-block" />} · Episode {season?.current_episode}</span>
@@ -146,9 +160,9 @@ function HomeContent() {
             {locked ? (episode?.is_finale ? 'See every Quinfecta' : 'See all cards') : iSubmitted ? 'Edit your card' : 'Make your picks'}
           </Button>
         </div>
-      </Card>
+      </Card>}
 
-      {todos.length > 0 && (
+      {!seasonOver && todos.length > 0 && (
         <div className="space-y-2 mb-4">
           {todos.map((t, i) => (
             <Link key={i} href={t.href} className={cn('flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-sm text-ink transition-colors',
@@ -162,8 +176,10 @@ function HomeContent() {
       <div className="grid gap-4 md:grid-cols-5">
         {/* ── Left column ── */}
         <div className="md:col-span-3 space-y-4">
+          {seasonOver && standings && <SeasonHonours standings={standings} soleSurvivor={soleSurvivor} />}
+
           {/* Last episode */}
-          <Card>
+          {!seasonOver && <Card>
             <CardHeader title={lastEp ? `Episode ${lastEp} recap` : 'Recap'} subtitle={lastEp ? 'How last week shook out' : undefined}
               action={lastEp && <Link href={`/recap/${lastEp}`} className="text-accent font-semibold">Full recap</Link>} />
             {!standings ? <Skeleton className="h-28 w-full" /> : !scored ? (
@@ -195,12 +211,12 @@ function HomeContent() {
                 )}
               </>
             )}
-          </Card>
+          </Card>}
 
           {/* My season */}
           {me && scored && (
             <Card>
-              <CardHeader title="Your season" action={<Link href="/managers/me" className="text-accent font-semibold">Details</Link>} />
+              <CardHeader title={seasonOver ? 'Your final numbers' : 'Your season'} action={<Link href="/managers/me" className="text-accent font-semibold">Details</Link>} />
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <StatTile label="Championship" value={fmtPts(me.championship)} sub={me.rank ? `${formatRank(me.rank)} of ${standings!.rows.length}${odds && !odds.decided && odds.byManager[me.managerId] ? ` · ${fmtOdds(odds.byManager[me.managerId].title)} to win` : ''}` : undefined} />
                 <StatTile label="Record" value={`${me.won}-${me.drawn}-${me.lost}`} sub={`${me.h2hPoints} H2H pts`} />
@@ -214,7 +230,7 @@ function HomeContent() {
         {/* ── Right column: table ── */}
         <div className="md:col-span-2">
           <Card padded={false}>
-            <div className="px-4 pt-4"><CardHeader title="Championship" subtitle={odds && !odds.decided ? '% = chance to win the league' : undefined} action={<Link href="/leaderboard" className="text-accent font-semibold">Standings</Link>} /></div>
+            <div className="px-4 pt-4"><CardHeader title={seasonOver ? 'Final standings' : 'Championship'} subtitle={!seasonOver && odds && !odds.decided ? '% = chance to win the league' : undefined} action={<Link href="/leaderboard" className="text-accent font-semibold">Standings</Link>} /></div>
             {!standings ? <div className="px-4 pb-4 space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-8 w-full" />)}</div>
               : !scored ? <p className="px-4 pb-4 text-sm text-muted">Standings start once Episode 2 is scored.</p> : (
                 <ol className="pb-2">

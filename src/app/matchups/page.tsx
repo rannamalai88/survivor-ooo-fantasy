@@ -35,7 +35,10 @@ function MatchupsContent() {
   const router = useRouter();
   const params = useSearchParams();
   const epParam = Number(params.get('ep')) || null;
-  const selected = epParam ?? season?.current_episode ?? null;
+  // The finale has no cards, so once the season reaches it open on the last week that did.
+  const current = season?.current_episode ?? null;
+  const lastCardEp = [...episodes].reverse().find(e => e.number >= 2 && !e.is_finale)?.number ?? null;
+  const selected = epParam ?? (current && episodes.find(e => e.number === current)?.is_finale ? lastCardEp ?? current : current);
 
   const [survivors, setSurvivors] = useState<Survivor[]>([]);
   const [picks, setPicks] = useState<Pick[]>([]);

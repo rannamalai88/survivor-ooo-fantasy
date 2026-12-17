@@ -34,7 +34,7 @@ const STATUS_TONE: Record<string, 'positive' | 'negative' | 'neutral' | 'accent'
 
 export default function PoolPage() {
   const { manager, managers } = useAuth();
-  const { season, episodes } = useSeasonContext();
+  const { season, episodes, seasonOver } = useSeasonContext();
   const [pool, setPool] = useState<PoolRow[]>([]);
   const [picks, setPicks] = useState<PickRow[]>([]);
   const [myPicks, setMyPicks] = useState<PickRow[]>([]);
@@ -87,11 +87,11 @@ export default function PoolPage() {
 
   return (
     <Page width="xl">
-      <PageHeader title="Survivor Pool" subtitle="Pick someone who survives each week. One use per survivor. Missed pick = drowned." />
+      <PageHeader title="Survivor Pool" subtitle={seasonOver ? `Final — ${season?.name ?? 'season'} is over. One pick a week, one use per survivor, missed pick = drowned.` : 'Pick someone who survives each week. One use per survivor. Missed pick = drowned.'} />
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
         <StatTile label="Active" value={counts.active || 0} />
-        <StatTile label="Drowned" value={counts.drowned || 0} sub="can Backdoor back in" />
+        <StatTile label="Drowned" value={counts.drowned || 0} sub={seasonOver ? undefined : 'can Backdoor back in'} />
         <StatTile label="Finished" value={counts.finished || 0} />
         <StatTile label="Burnt" value={counts.burnt || 0} />
       </div>
@@ -99,7 +99,7 @@ export default function PoolPage() {
       {loading ? <Skeleton className="h-80 w-full" /> : (
         <div className="grid gap-4 lg:grid-cols-3">
           <Card padded={false} className="lg:col-span-2 min-w-0">
-            <div className="px-4 pt-4 sm:px-5"><CardHeader title="The board" subtitle={season && lockedEps.length === 0 ? 'Picks appear here once Episode 2 locks.' : `Picks for Episode ${season?.current_episode} appear when they lock`} /></div>
+            <div className="px-4 pt-4 sm:px-5"><CardHeader title="The board" subtitle={seasonOver ? 'Every pick of the season' : season && lockedEps.length === 0 ? 'Picks appear here once Episode 2 locks.' : `Picks for Episode ${season?.current_episode} appear when they lock`} /></div>
             {/* Only the table scrolls sideways; the Manager column stays frozen */}
             <div className="overflow-x-auto">
             <table className="data-table border-separate border-spacing-0">
@@ -142,7 +142,7 @@ export default function PoolPage() {
           </Card>
 
           <div className="space-y-4">
-            <Card>
+            {!seasonOver && <Card>
               <CardHeader title="Your survivors left" subtitle={myStatus?.status === 'drowned' ? "You're drowned — make a Backdoor pick on your card to get back in" : `${available.length} you haven't used`} />
               <div className="flex flex-wrap gap-1.5">
                 {available.map(s => (
@@ -151,9 +151,9 @@ export default function PoolPage() {
                   </Link>
                 ))}
               </div>
-            </Card>
+            </Card>}
             <Card>
-              <CardHeader title="Most-used pool picks" subtitle="Locked weeks" />
+              <CardHeader title="Most-used pool picks" subtitle={seasonOver ? 'Whole season' : 'Locked weeks'} />
               {popularity.length === 0 ? <p className="text-sm text-muted">Nothing yet.</p> : (
                 <div className="space-y-1.5">
                   {popularity.map(([id, n]) => {

@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { useSeason } from '@/hooks/useSeason';
+import { useSeasonContext } from '@/lib/season-context';
 import { loadStandings, fmtPts, fmtSigned, type Standings, type StandingRow } from '@/lib/standings';
 import { loadTitleOdds, fmtOdds, ODDS_SIMULATIONS, type TitleOdds } from '@/lib/title-odds';
 import { PLACEMENT_CURVE, WEIGHTS } from '@/lib/constants';
@@ -21,6 +22,7 @@ type Tab = 'championship' | 'h2h' | 'cards' | 'couples';
 export default function LeaderboardPage() {
   const { manager } = useAuth();
   const { season } = useSeason();
+  const { seasonOver } = useSeasonContext();
   const [data, setData] = useState<Standings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('championship');
@@ -49,7 +51,7 @@ export default function LeaderboardPage() {
 
   return (
     <Page width="lg">
-      <PageHeader title="Standings" subtitle={`${season?.name ?? ''}${latest ? ` · through Episode ${latest}` : ''}`} />
+      <PageHeader title={seasonOver ? 'Final standings' : 'Standings'} subtitle={`${season?.name ?? ''}${seasonOver ? ' · season complete' : latest ? ` · through Episode ${latest}` : ''}`} />
       <Segmented value={tab} onChange={setTab} className="mb-4" options={[
         { value: 'championship', label: 'Championship' }, { value: 'h2h', label: 'Head to Head' },
         { value: 'cards', label: 'Weekly cards' }, { value: 'couples', label: 'Couples' },

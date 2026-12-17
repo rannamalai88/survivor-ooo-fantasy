@@ -31,6 +31,17 @@
   --c-dina-on: 22 22 26;
   --c-tovuto: 65 105 226;
   --c-tovuto-on: 255 255 255;
+  /* Season Wrapped stage (/wrapped): fixed, saturated slide backgrounds that are
+     the same in light and dark — like a video player. White text is >= 6:1 on
+     every one, --c-wrap-pop (big numbers) >= 5.4:1. Only for the Wrapped slides. */
+  --c-wrap-1: 59 47 184;         /* indigo  */
+  --c-wrap-2: 168 24 102;        /* magenta */
+  --c-wrap-3: 9 98 88;           /* teal    */
+  --c-wrap-4: 160 54 12;         /* ember   */
+  --c-wrap-5: 109 40 217;        /* violet  */
+  --c-wrap-6: 20 21 26;          /* night   */
+  --c-wrap-on: 255 255 255;
+  --c-wrap-pop: 232 255 89;
   --c-chart-hi: 11 127 174;      /* highlighted series (validated vs context) */
   --c-chart-ctx: 196 198 204;    /* de-emphasised context series */
   --shadow-card: 0 1px 2px rgb(16 18 24 / 0.04), 0 1px 1px rgb(16 18 24 / 0.03);
@@ -144,6 +155,18 @@ body {
 
   .skeleton { @apply rounded-md; background: linear-gradient(90deg, rgb(var(--c-raised)) 0%, rgb(var(--c-line) / 0.6) 50%, rgb(var(--c-raised)) 100%); background-size: 200% 100%; animation: skeleton 1.3s ease-in-out infinite; }
 }
+
+/* Season Wrapped: each block of a slide rises in, one after another */
+@keyframes wrap-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.wrap-slide > * { animation: wrap-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.wrap-slide > *:nth-child(2) { animation-delay: 0.12s; }
+.wrap-slide > *:nth-child(3) { animation-delay: 0.24s; }
+.wrap-slide > *:nth-child(4) { animation-delay: 0.36s; }
+.wrap-slide > *:nth-child(5) { animation-delay: 0.48s; }
+.wrap-slide > *:nth-child(n+6) { animation-delay: 0.6s; }
+.wrap-slide { scrollbar-width: none; }
+.wrap-slide::-webkit-scrollbar { display: none; }
+@media (prefers-reduced-motion: reduce) { .wrap-slide > * { animation: none; } }
 
 @keyframes skeleton { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 

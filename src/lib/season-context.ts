@@ -16,7 +16,8 @@ export interface EpisodeRow {
   is_finale: boolean; is_couples_week: boolean; is_rivalry_week: boolean;
   title: string | null; is_post_merge: boolean;
 }
-export interface SeasonContext { season: Season | null; episode: EpisodeRow | null; episodes: EpisodeRow[] }
+/** `seasonOver`: the finale has been scored — the season is complete and pages show their final state. */
+export interface SeasonContext { season: Season | null; episode: EpisodeRow | null; episodes: EpisodeRow[]; seasonOver: boolean }
 
 const TTL_MS = 60_000;
 let cached: { at: number; promise: Promise<SeasonContext> } | null = null;
@@ -33,6 +34,7 @@ export function loadSeasonContext(force = false): Promise<SeasonContext> {
       season: season as Season | null,
       episodes: eps,
       episode: season ? eps.find(e => e.number === season.current_episode) ?? null : null,
+      seasonOver: eps.some(e => e.is_finale && e.status === 'scored'),
     };
   })();
   cached = { at: Date.now(), promise };
@@ -41,7 +43,7 @@ export function loadSeasonContext(force = false): Promise<SeasonContext> {
 }
 
 export function useSeasonContext() {
-  const [ctx, setCtx] = useState<SeasonContext & { loading: boolean }>({ season: null, episode: null, episodes: [], loading: true });
+  const [ctx, setCtx] = useState<SeasonContext & { loading: boolean }>({ season: null, episode: null, episodes: [], seasonOver: false, loading: true });
   useEffect(() => {
     let alive = true;
     loadSeasonContext().then(c => { if (alive) setCtx({ ...c, loading: false }); }).catch(() => { if (alive) setCtx(s => ({ ...s, loading: false })); });

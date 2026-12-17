@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import AuthGuard from '@/components/auth/AuthGuard';
 import { supabase } from '@/lib/supabase/client';
+import { useSeasonContext } from '@/lib/season-context';
 import { Page, PageSkeleton, Card, Badge, Button, Callout, EmptyState, Segmented, SurvivorAvatar, ManagerAvatar, TribeTag, cn } from '@/components/ui';
 import { IconCheck, IconClock, IconLock } from '@/components/ui/icons';
 import {
@@ -157,6 +158,7 @@ function PicksContent() {
   const { manager, managers } = useAuth();
 
   const [season, setSeason] = useState<Season | null>(null);
+  const { seasonOver: finaleScored } = useSeasonContext();   // finale scored → nothing left to pick
   const [episode, setEpisode] = useState<EpisodeRow | null>(null);
   const [survivors, setSurvivors] = useState<Survivor[]>([]);
   const [existingPick, setExistingPick] = useState<PickRow | null>(null);
@@ -495,7 +497,10 @@ function PicksContent() {
       )}
       {!existingPick && isLocked && episode && <Callout tone="negative" className="mb-3">You didn’t submit a card for episode {currentEp}.</Callout>}
 
-      {finale && (
+      {finale && finaleScored && (
+        <Callout tone="accent" className="mb-3">🏆 <b>{season.name} is over.</b> There are no more picks to make. <Link href="/" className="text-accent font-semibold whitespace-nowrap">Final results</Link> · <Link href="/wrapped" className="text-accent font-semibold whitespace-nowrap">Your Season Wrapped</Link> · <Link href="/survey" className="text-accent font-semibold whitespace-nowrap">Exit survey</Link></Callout>
+      )}
+      {finale && !finaleScored && (
         <Callout tone="accent" className="mb-3">🏆 Head-to-head is over. Finale week is just your <b>Pool</b> pick and your <b>Quinfecta</b> — both are settled after the finale airs.{isLocked && <> <Link href="/quinfecta" className="text-accent font-semibold whitespace-nowrap">See everyone&apos;s Quinfecta</Link></>}</Callout>
       )}
 
@@ -566,7 +571,9 @@ function PicksContent() {
             <PickerGrid options={rosterEligible} selectedId={backdoorPick} tribes={tribes}
               onSelect={(sid) => { setBackdoorPick(sid); setOpenPicker(null); setSaveMessage(null); }} />
           )}
-        </>) : (
+        </>) : poolStatus === 'finished' ? (
+          <p className="text-sm text-muted">🏁 You made it to the end of the Pool. <Link href="/pool" className="text-accent font-semibold">See the final board</Link></p>
+        ) : (
           <p className="text-sm text-muted">🔥 You’ve been <b className="text-ink">Burnt</b> — you’ve already used every survivor still in the game, so there’s no pool pick to make. Your Pool run is over; the weeks you survived still count.</p>
         )}
       </Section>
