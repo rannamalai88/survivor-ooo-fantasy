@@ -1,4 +1,4 @@
-import { IconHome, IconCard, IconSwords, IconTrophy, IconUsers, IconWaves, IconChips, IconSpark, IconBook, IconCrown, IconSettings, IconChart } from '@/components/ui/icons';
+import { IconHome, IconCard, IconSwords, IconTrophy, IconUsers, IconWaves, IconChips, IconSpark, IconBook, IconCrown, IconSettings, IconChart, IconTarget } from '@/components/ui/icons';
 
 export interface NavItem { href: string; label: string; icon: (p: { size?: number; className?: string }) => JSX.Element; match?: string[]; adminOnly?: boolean }
 
@@ -16,6 +16,7 @@ export const SECONDARY_NAV: NavItem[] = [
   { href: '/recap', label: 'Recap', icon: IconSpark },
   { href: '/survivors', label: 'Survivors', icon: IconUsers, match: ['/survivors', '/scoreboard'] },
   { href: '/pool', label: 'Pool', icon: IconWaves },
+  { href: '/quinfecta', label: 'Quinfecta', icon: IconTarget },
   { href: '/chips', label: 'Chips', icon: IconChips },
   { href: '/rules', label: 'Rules', icon: IconBook },
   { href: '/dynasty', label: 'Dynasty', icon: IconCrown },

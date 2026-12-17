@@ -142,8 +142,8 @@ function HomeContent() {
                 {iSubmitted ? <Badge tone="positive"><IconCheck size={12} />Card in</Badge> : <Badge tone="warn">Card not in</Badge>}
                 {oppId && submitted && <span className="text-muted hidden sm:inline">· {oppName} {submitted.includes(oppId) ? 'is in' : "hasn't submitted"}</span>}</>}
           </div>
-          <Button href={locked ? '/matchups' : '/picks'} size="md">
-            {locked ? 'See all cards' : iSubmitted ? 'Edit your card' : 'Make your picks'}
+          <Button href={locked ? (episode?.is_finale ? '/quinfecta' : '/matchups') : '/picks'} size="md">
+            {locked ? (episode?.is_finale ? 'See every Quinfecta' : 'See all cards') : iSubmitted ? 'Edit your card' : 'Make your picks'}
           </Button>
         </div>
       </Card>

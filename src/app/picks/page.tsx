@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import AuthGuard from '@/components/auth/AuthGuard';
 import { supabase } from '@/lib/supabase/client';
@@ -495,7 +496,7 @@ function PicksContent() {
       {!existingPick && isLocked && episode && <Callout tone="negative" className="mb-3">You didn’t submit a card for episode {currentEp}.</Callout>}
 
       {finale && (
-        <Callout tone="accent" className="mb-3">🏆 Head-to-head is over. Finale week is just your <b>Pool</b> pick and your <b>Quinfecta</b> — both are settled after the finale airs.</Callout>
+        <Callout tone="accent" className="mb-3">🏆 Head-to-head is over. Finale week is just your <b>Pool</b> pick and your <b>Quinfecta</b> — both are settled after the finale airs.{isLocked && <> <Link href="/quinfecta" className="text-accent font-semibold whitespace-nowrap">See everyone&apos;s Quinfecta</Link></>}</Callout>
       )}
 
       {!finale && (
