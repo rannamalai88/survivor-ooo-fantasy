@@ -35,7 +35,7 @@
 // =============================================================================
 
 import { supabase } from './supabase/client';
-import { SEASON_ID, CHIP_FIRST_EP, CHIP_LAST_EP, WEIGHTS, placeFromEliminationOrder, type PickChip } from './constants';
+import { SEASON_ID, CHIP_FIRST_EP, CHIP_LAST_EP, WEIGHTS, placeFromEliminationOrder, isRulesVersion, type PickChip, type RulesVersion } from './constants';
 import { rankAndShare, resolveFixture, scoreQuinfecta } from './scoring';
 import { loadStandings, type Standings } from './standings';
 
@@ -75,7 +75,7 @@ export const fmtOdds = (p: number) =>
 
 // --- data ------------------------------------------------------------------------
 
-interface EpisodeLite { number: number; h2h_round: number | null; is_finale: boolean; status: string; lock_at: string }
+interface EpisodeLite { number: number; h2h_round: number | null; is_finale: boolean; status: string; lock_at: string; rules_version: number }
 
 async function fetchAndSimulate(force: boolean): Promise<TitleOdds | null> {
   const standings = await loadStandings(force);
@@ -84,7 +84,7 @@ async function fetchAndSimulate(force: boolean): Promise<TitleOdds | null> {
 
   const nowIso = new Date().toISOString();
   const [epRes, fxRes, svRes] = await Promise.all([
-    supabase.from('episodes').select('number, h2h_round, is_finale, status, lock_at').eq('season_id', SEASON_ID).order('number'),
+    supabase.from('episodes').select('number, h2h_round, is_finale, status, lock_at, rules_version').eq('season_id', SEASON_ID).order('number'),
     supabase.from('fixtures').select('round, manager_a, manager_b').eq('season_id', SEASON_ID),
     supabase.from('survivors').select('id, is_active, is_playable, eliminated_episode, elimination_order').eq('season_id', SEASON_ID),
   ]);
@@ -107,8 +107,11 @@ async function fetchAndSimulate(force: boolean): Promise<TitleOdds | null> {
   if (chipRes.error) throw chipRes.error;
   if (quinRes.error) throw quinRes.error;
 
+  // The Quinfecta is scored under the finale's rules version, like the engine does.
+  if (!isRulesVersion(finale?.rules_version)) throw new Error(`The finale has an unknown rules_version (${finale?.rules_version ?? 'missing'})`);
+
   return simulate({
-    standings, episodes, lastScored, finaleNumber: finale?.number ?? lastScored,
+    standings, episodes, lastScored, finaleNumber: finale?.number ?? lastScored, quinfectaRules: finale.rules_version,
     fixtures: (fxRes.data || []) as { round: number; manager_a: string; manager_b: string }[],
     survivors: (svRes.data || []) as SurvivorLite[],
     chips: (chipRes.data || []) as { manager_id: string; episode: number; chip: PickChip }[],
@@ -124,6 +127,7 @@ interface SimInput {
   episodes: EpisodeLite[];
   lastScored: number;
   finaleNumber: number;
+  quinfectaRules: RulesVersion;
   fixtures: { round: number; manager_a: string; manager_b: string }[];
   survivors: SurvivorLite[];
   chips: { manager_id: string; episode: number; chip: PickChip }[];
@@ -144,7 +148,7 @@ function mulberry32(seed: number) {
 }
 
 export function simulate(input: SimInput): TitleOdds {
-  const { standings, episodes, lastScored, finaleNumber, fixtures, survivors, chips, quinfecta } = input;
+  const { standings, episodes, lastScored, finaleNumber, quinfectaRules, fixtures, survivors, chips, quinfecta } = input;
   const rows = standings.rows;
   const ids = rows.map(r => r.managerId);
   const n = ids.length;
@@ -296,7 +300,7 @@ export function simulate(input: SimInput): TitleOdds {
     const quin: Record<string, number> = {};
     for (const s of st) {
       const pred = useRealQuinfecta ? (quinByManager.get(s.id) ?? [null, null, null, null, null]) : shuffle(contenders).slice(0, 5);
-      quin[s.id] = scoreQuinfecta(pred, place).total;
+      quin[s.id] = scoreQuinfecta(pred, place, quinfectaRules).total;
     }
 
     // Championship, exactly as calculate scores it

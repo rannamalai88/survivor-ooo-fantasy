@@ -14,7 +14,7 @@ export interface Season {
 export interface EpisodeRow {
   number: number; air_date: string; lock_at: string; h2h_round: number | null; status: string;
   is_finale: boolean; is_couples_week: boolean; is_rivalry_week: boolean;
-  title: string | null; is_post_merge: boolean;
+  title: string | null; is_post_merge: boolean; rules_version: number;
 }
 /** `seasonOver`: the finale has been scored — the season is complete and pages show their final state. */
 export interface SeasonContext { season: Season | null; episode: EpisodeRow | null; episodes: EpisodeRow[]; seasonOver: boolean }
@@ -27,7 +27,7 @@ export function loadSeasonContext(force = false): Promise<SeasonContext> {
   const promise = (async () => {
     const [{ data: season }, { data: episodes }] = await Promise.all([
       supabase.from('seasons').select('id, number, name, status, current_episode, total_episodes').eq('id', SEASON_ID).maybeSingle(),
-      supabase.from('episodes').select('number, air_date, lock_at, h2h_round, status, is_finale, is_couples_week, is_rivalry_week, title, is_post_merge').eq('season_id', SEASON_ID).order('number'),
+      supabase.from('episodes').select('number, air_date, lock_at, h2h_round, status, is_finale, is_couples_week, is_rivalry_week, title, is_post_merge, rules_version').eq('season_id', SEASON_ID).order('number'),
     ]);
     const eps = (episodes || []) as EpisodeRow[];
     return {

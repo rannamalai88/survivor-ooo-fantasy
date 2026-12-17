@@ -83,10 +83,22 @@ async function runSelfTest(loaded: Awaited<ReturnType<typeof loadFSG>>, nameOf: 
   check('Negative totals can draw', f3.a.points === 1 && f3.b.points === 1);
   const ranked = rankAndShare([{ id: 'a', v: 9 }, { id: 'b', v: 9 }, { id: 'c', v: 1 }], x => [x.v]);
   check('Tied ranks split pooled curve points', ranked[0].curvePoints === 11 && ranked[1].curvePoints === 11 && ranked[2].rank === 3 && ranked[2].curvePoints === 9, JSON.stringify(ranked));
-  const q = scoreQuinfecta(['a', 'b', 'c', 'd', 'e'], { a: 1, b: 2, c: 3, d: 4, e: 5 });
-  const q2 = scoreQuinfecta(['b', 'a', 'c', null, 'z'], { a: 1, b: 2, c: 3 });
+  const q = scoreQuinfecta(['a', 'b', 'c', 'd', 'e'], { a: 1, b: 2, c: 3, d: 4, e: 5 }, 2);
+  const q2 = scoreQuinfecta(['b', 'a', 'c', null, 'z'], { a: 1, b: 2, c: 3 }, 2);
   check('Quinfecta perfect = 35', q.total === 35, JSON.stringify(q));
   check('Quinfecta adjacent/exact mix = 2+2+5 = 9', q2.total === 9, JSON.stringify(q2));
+  // Tied finishers (FSG lists x and y both 2nd, nobody 3rd)
+  const tie = { w: 1, x: 2, y: 2, d: 4, e: 5 };
+  const qt2 = scoreQuinfecta(['w', 'x', 'y', 'd', 'e'], tie, 2);
+  check('v2 Quinfecta: tied 2nd picked 3rd is one off (5+5+2+5+5 = 22, no bonus)', qt2.total === 22 && !qt2.perfect && qt2.perPlace[2].note === 'One off (finished 2)', JSON.stringify(qt2));
+  const qt3 = scoreQuinfecta(['w', 'x', 'y', 'd', 'e'], tie, 3);
+  const qt3b = scoreQuinfecta(['w', 'y', 'x', 'd', 'e'], tie, 3);
+  check('v3 Quinfecta: tied 2nd share 2nd and 3rd, either order is perfect (35)', qt3.total === 35 && qt3.perfect && qt3b.total === 35 && qt3b.perfect, JSON.stringify([qt3, qt3b]));
+  const qt3c = scoreQuinfecta(['x', 'w', 'd', 'y', 'e'], tie, 3);
+  check('v3 Quinfecta: tied 2nd picked 1st or 4th is one off, others as usual (2+2+2+2+5 = 13)', qt3c.total === 13, JSON.stringify(qt3c));
+  const qt3d = scoreQuinfecta(['w', 'd', 'e', 'z', 'x'], tie, 3);
+  check('v3 Quinfecta: tied 2nd picked 5th scores 0 (5+0+0+0+0 = 5)', qt3d.total === 5, JSON.stringify(qt3d));
+  check('v3 Quinfecta with no ties scores exactly like v2', JSON.stringify(scoreQuinfecta(['b', 'a', 'c', null, 'z'], { a: 1, b: 2, c: 3 }, 3)) === JSON.stringify({ ...q2 }) && scoreQuinfecta(['a', 'b', 'c', 'd', 'e'], { a: 1, b: 2, c: 3, d: 4, e: 5 }, 3).total === 35);
 
   // Pool walk (lib/pool.ts)
   const sv = new Map([

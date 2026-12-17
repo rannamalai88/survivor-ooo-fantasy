@@ -149,6 +149,7 @@ export default function RulesPage() {
             <Row left="All five exact" right={`+${QUINFECTA_PERFECT_BONUS} bonus`} />
           </Box>
           <Rule>Each place is scored on its own — no sequential tiers. Max {QUINFECTA_EXACT * 5 + QUINFECTA_PERFECT_BONUS}.</Rule>
+          <Rule>{b('Ties:')} if two finalists are listed at the same place (a tied 2nd, with nobody 3rd), they share both places — either one counts as exact in either spot.</Rule>
         </Section>
 
         <Section id="championship" icon="🏆" title="Championship" color="rgba(255,215,0,0.15)">

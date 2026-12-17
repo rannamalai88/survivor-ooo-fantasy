@@ -87,10 +87,17 @@ export const PENALTY_GOING_HOME_IMMUNE = -5;   // Going Home pick wins immunity 
 // reproduces its original result. Never branch on episode number or date.
 //   goingHomeMiss 'base' — a wrong Going Home pick (or nobody leaving) scores base points
 //   goingHomeMiss 'zero' — Going Home is all-or-nothing: miss or nobody leaving = 0
-export type RulesVersion = 1 | 2;
-export const RULES_VERSIONS: Record<RulesVersion, { label: string; goingHomeMiss: 'base' | 'zero'; goingHomeRule: string }> = {
-  1: { label: 'Rules v1', goingHomeMiss: 'base', goingHomeRule: `Hit: their points ×2, plus +${SLOT_BONUS_GOING_HOME}. Miss: their points, not doubled.` },
-  2: { label: 'Rules v2', goingHomeMiss: 'zero', goingHomeRule: `All-or-nothing: right pays double + ${SLOT_BONUS_GOING_HOME}, wrong pays 0.` },
+//   quinfectaTies 'strict' — a finisher counts only at the place number FSG lists
+//   quinfectaTies 'shared' — finishers FSG lists at the SAME place share that place and the
+//                            empty one(s) after it (two tied 2nd share 2nd and 3rd): either
+//                            counts as exact anywhere in that span. The Quinfecta is always
+//                            scored under the FINALE episode's version.
+export type RulesVersion = 1 | 2 | 3;
+const GOING_HOME_ALL_OR_NOTHING = `All-or-nothing: right pays double + ${SLOT_BONUS_GOING_HOME}, wrong pays 0.`;
+export const RULES_VERSIONS: Record<RulesVersion, { label: string; goingHomeMiss: 'base' | 'zero'; goingHomeRule: string; quinfectaTies: 'strict' | 'shared' }> = {
+  1: { label: 'Rules v1', goingHomeMiss: 'base', goingHomeRule: `Hit: their points ×2, plus +${SLOT_BONUS_GOING_HOME}. Miss: their points, not doubled.`, quinfectaTies: 'strict' },
+  2: { label: 'Rules v2', goingHomeMiss: 'zero', goingHomeRule: GOING_HOME_ALL_OR_NOTHING, quinfectaTies: 'strict' },
+  3: { label: 'Rules v3', goingHomeMiss: 'zero', goingHomeRule: GOING_HOME_ALL_OR_NOTHING, quinfectaTies: 'shared' },
 };
 export const isRulesVersion = (v: unknown): v is RulesVersion => typeof v === 'number' && v in RULES_VERSIONS;
 

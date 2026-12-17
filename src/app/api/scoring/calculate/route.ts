@@ -20,7 +20,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase/server';
-import { WEIGHTS, placeFromEliminationOrder, CAST_SIZE, RULES_VERSIONS, isRulesVersion, type RosterSlot, type PickChip } from '@/lib/constants';
+import { WEIGHTS, placeFromEliminationOrder, CAST_SIZE, RULES_VERSIONS, isRulesVersion, type RosterSlot, type PickChip, type RulesVersion } from '@/lib/constants';
 import {
   deriveOutcomes, scoreCard, resolveFixture, rankAndShare, scoreQuinfecta,
   type EpisodeEvent, type ScoringContext, type CardInput, type CardResult,
@@ -237,11 +237,16 @@ export async function POST(request: NextRequest) {
     }
 
     // ── 7. Standings + championship ──
-    const [{ data: allScores }, { data: poolRows }, { data: qRows }] = await Promise.all([
+    const [{ data: allScores }, { data: poolRows }, { data: qRows }, { data: finaleRow }] = await Promise.all([
       supabase.from('manager_scores').select('manager_id, card_total, h2h_points').eq('season_id', seasonId),
       supabase.from('pool_status').select('manager_id, weeks_survived').eq('season_id', seasonId),
       supabase.from('quinfecta_predictions').select('manager_id, place_1_id, place_2_id, place_3_id, place_4_id, place_5_id').eq('season_id', seasonId),
+      supabase.from('episodes').select('number, rules_version').eq('season_id', seasonId).eq('is_finale', true).maybeSingle(),
     ]);
+    // The Quinfecta is a finale game, so it is always scored under the FINALE's rules
+    // version — whichever episode is being re-run. Re-running an earlier episode must
+    // never rescore it under that episode's (older) rules.
+    const quinfectaRules = finaleRow?.rules_version;
 
     // Quinfecta only once the final five places are all known (FSG place 1–5).
     const actualPlace: Record<string, number> = {};
@@ -249,6 +254,9 @@ export async function POST(request: NextRequest) {
       if (s.elimination_order && s.elimination_order > CAST_SIZE - 5) actualPlace[s.id] = placeFromEliminationOrder(s.elimination_order);
     }
     const quinfectaReady = Object.keys(actualPlace).length === 5;
+    if (quinfectaReady && !isRulesVersion(quinfectaRules)) {
+      return NextResponse.json({ error: `The finale has rules_version ${quinfectaRules ?? 'missing'}, which isn't a known rules version (${Object.keys(RULES_VERSIONS).join(', ')}), so the Quinfecta can't be scored. Standings were not updated.` }, { status: 400 });
+    }
 
     const standings = managers.map(m => {
       const mine = (allScores || []).filter((r: any) => r.manager_id === m.id);
@@ -258,7 +266,7 @@ export async function POST(request: NextRequest) {
         h2h: mine.reduce((s: number, r: any) => s + (r.h2h_points || 0), 0),
         raw: mine.reduce((s: number, r: any) => s + (r.card_total || 0), 0),
         weeks: (poolRows || []).find((r: any) => r.manager_id === m.id)?.weeks_survived || 0,
-        quinfecta: quinfectaReady && q ? scoreQuinfecta([q.place_1_id, q.place_2_id, q.place_3_id, q.place_4_id, q.place_5_id], actualPlace).total : 0,
+        quinfecta: quinfectaReady && q ? scoreQuinfecta([q.place_1_id, q.place_2_id, q.place_3_id, q.place_4_id, q.place_5_id], actualPlace, quinfectaRules as RulesVersion).total : 0,
       };
     });
 

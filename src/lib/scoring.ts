@@ -24,6 +24,8 @@
 //   v2  Going Home is all-or-nothing: miss or nobody leaving → mult 0, so the
 //       slot scores 0 (plus any post-merge penalty, e.g. 0 − 5 = −5).
 //   Hit is base × 2 (× 3 Triple Down) + 5 in both. Nothing else differs.
+//   v3  Cards exactly as v2. Quinfecta only: finishers FSG lists at the same
+//       place share that place and the empty one(s) after it (see scoreQuinfecta).
 //
 //   Slot        Hit when
 //   reward      a reward challenge happened AND pick won one
@@ -352,17 +354,30 @@ export function rankAndShare<T>(items: T[], keys: (item: T) => number[]): { item
  * `predicted[p-1]` is the survivor predicted to finish in FSG place p (1 = winner).
  * `actualPlace` maps survivor id → FSG place. Exact +5, one place off +2,
  * all five exact +10. Max 35.
+ *
+ * `rulesVersion` is the FINALE episode's version (never the episode being re-run).
+ * v1/v2 ('strict'): a finisher counts only at the place number FSG lists, so when
+ * FSG lists two finalists both 2nd, a 3rd-place pick of either is one off.
+ * v3 ('shared'): finishers listed at the same place share that place and the empty
+ * one(s) after it — two tied 2nd cover 2nd and 3rd — so either is exact anywhere in
+ * that span, and one off just outside it. With no ties v3 scores exactly like v2.
  */
-export function scoreQuinfecta(predicted: (string | null)[], actualPlace: Record<string, number>) {
+export function scoreQuinfecta(predicted: (string | null)[], actualPlace: Record<string, number>, rulesVersion: RulesVersion) {
+  // place → how many finishers share it (only counted when ties are shared)
+  const sharing: Record<number, number> = {};
+  if (RULES_VERSIONS[rulesVersion].quinfectaTies === 'shared') for (const p of Object.values(actualPlace)) sharing[p] = (sharing[p] || 0) + 1;
   const perPlace = predicted.slice(0, 5).map((id, i) => {
     const place = i + 1;
-    if (!id) return { place, survivorId: null, points: 0, note: 'No prediction' };
+    if (!id) return { place, survivorId: null, points: 0, exact: false, note: 'No prediction' };
     const actual = actualPlace[id];
-    if (actual === place) return { place, survivorId: id, points: QUINFECTA_EXACT, note: 'Exact' };
-    if (actual !== undefined && Math.abs(actual - place) === 1) return { place, survivorId: id, points: QUINFECTA_ADJACENT, note: `One off (finished ${actual})` };
-    return { place, survivorId: id, points: 0, note: actual ? `Finished ${actual}` : 'Place unknown' };
+    if (actual === undefined) return { place, survivorId: id, points: 0, exact: false, note: 'Place unknown' };
+    const last = actual + (sharing[actual] ?? 1) - 1;   // strict, or not tied: last === actual
+    const tied = last > actual;
+    if (place >= actual && place <= last) return { place, survivorId: id, points: QUINFECTA_EXACT, exact: true, note: tied ? `Exact (tied, shares places ${actual}–${last})` : 'Exact' };
+    if (place === actual - 1 || place === last + 1) return { place, survivorId: id, points: QUINFECTA_ADJACENT, exact: false, note: tied ? `One off (tied, shares places ${actual}–${last})` : `One off (finished ${actual})` };
+    return { place, survivorId: id, points: 0, exact: false, note: `Finished ${actual}` };
   });
-  const perfect = perPlace.length === 5 && perPlace.every(p => p.note === 'Exact');
+  const perfect = perPlace.length === 5 && perPlace.every(p => p.exact);
   const total = perPlace.reduce((s, p) => s + p.points, 0) + (perfect ? QUINFECTA_PERFECT_BONUS : 0);
   return { perPlace, perfect, total };
 }

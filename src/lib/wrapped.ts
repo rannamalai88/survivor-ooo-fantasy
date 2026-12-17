@@ -7,7 +7,7 @@
 // ============================================================
 
 import { supabase } from './supabase/client';
-import { SEASON_ID, CAST_SIZE, PICK_CHIPS, ROSTER_SLOTS, placeFromEliminationOrder } from './constants';
+import { SEASON_ID, CAST_SIZE, PICK_CHIPS, ROSTER_SLOTS, placeFromEliminationOrder, isRulesVersion } from './constants';
 import { loadStandings, type MatchResult, type StandingRow } from './standings';
 import { loadSeasonContext } from './season-context';
 import { walkPool } from './pool';
@@ -98,7 +98,10 @@ async function fetchWrapped(): Promise<WrappedLeague> {
   // Final five, exactly as `calculate` derives them (FSG place 1 = winner)
   const actualPlace: Record<string, number> = {};
   for (const s of survivors) if (s.is_playable && s.elimination_order && s.elimination_order > CAST_SIZE - 5) actualPlace[s.id] = placeFromEliminationOrder(s.elimination_order);
-  const quinReady = Object.keys(actualPlace).length === 5;
+  // Scored under the finale's rules version, like the engine; an unknown version shows no points.
+  const finaleRules = episodes.find(e => e.is_finale)?.rules_version;
+  const quinRules = isRulesVersion(finaleRules) ? finaleRules : null;
+  const quinReady = Object.keys(actualPlace).length === 5 && quinRules !== null;
 
   // manager → episode → slot → survivor id picked
   const pickOf = new Map<string, Map<number, Record<WrappedSlot, string | null>>>();
@@ -206,7 +209,7 @@ async function fetchWrapped(): Promise<WrappedLeague> {
     // Quinfecta
     const q = (quinRes.data || []).find((x: any) => x.manager_id === r.managerId);
     const qPicks = q ? [q.place_1_id, q.place_2_id, q.place_3_id, q.place_4_id, q.place_5_id] as (string | null)[] : null;
-    const qScore = qPicks && quinReady ? scoreQuinfecta(qPicks, actualPlace) : null;
+    const qScore = qPicks && quinReady && quinRules ? scoreQuinfecta(qPicks, actualPlace, quinRules) : null;
 
     return {
       r, slotStats, backed, mvp, letdown, target, bootsCalled, bestLine, worstLine,

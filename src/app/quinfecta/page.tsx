@@ -14,7 +14,7 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase/client';
 import { useAuth } from '@/context/AuthContext';
 import { useSeasonContext } from '@/lib/season-context';
-import { SEASON_ID, CAST_SIZE, placeFromEliminationOrder, QUINFECTA_EXACT, QUINFECTA_ADJACENT, QUINFECTA_PERFECT_BONUS } from '@/lib/constants';
+import { SEASON_ID, CAST_SIZE, placeFromEliminationOrder, QUINFECTA_EXACT, QUINFECTA_ADJACENT, QUINFECTA_PERFECT_BONUS, RULES_VERSIONS, isRulesVersion } from '@/lib/constants';
 import { scoreQuinfecta } from '@/lib/scoring';
 import { Page, PageHeader, Card, CardHeader, StatTile, Badge, SurvivorAvatar, ManagerAvatar, EmptyState, Skeleton, cn } from '@/components/ui';
 import { IconCheck } from '@/components/ui/icons';
@@ -37,6 +37,9 @@ export default function QuinfectaPage() {
   useEffect(() => { const iv = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(iv); }, []);
 
   const finale = episodes.find(e => e.is_finale) || null;
+  // Scored under the finale's rules version, exactly like the engine (calculate).
+  const quinRules = finale && isRulesVersion(finale.rules_version) ? finale.rules_version : null;
+  const tiesShared = !!quinRules && RULES_VERSIONS[quinRules].quinfectaTies === 'shared';
   const isLocked = !!finale && now >= new Date(finale.lock_at).getTime();
   const lockLabel = finale ? new Date(finale.lock_at).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' CT' : '';
 
@@ -77,8 +80,8 @@ export default function QuinfectaPage() {
   const board = useMemo(() => managers.map(m => {
     const p = predictions.find(x => x.manager_id === m.id);
     const picks = p ? picksOf(p) : null;
-    return { m, picks, score: picks && resultsIn ? scoreQuinfecta(picks, actualPlace) : null };
-  }).sort((a, b) => (b.score?.total ?? 0) - (a.score?.total ?? 0) || a.m.name.localeCompare(b.m.name)), [managers, predictions, actualPlace, resultsIn]);
+    return { m, picks, score: picks && resultsIn && quinRules ? scoreQuinfecta(picks, actualPlace, quinRules) : null };
+  }).sort((a, b) => (b.score?.total ?? 0) - (a.score?.total ?? 0) || a.m.name.localeCompare(b.m.name)), [managers, predictions, actualPlace, resultsIn, quinRules]);
 
   // How the league split: for each predicted survivor, how many managers put them in each place.
   const split = useMemo(() => {
@@ -106,6 +109,14 @@ export default function QuinfectaPage() {
   // by their real place rather than by position in the list.
   const sharedPlaces = [...new Set(finalFive.map(s => actualPlace[s.id]))].filter(p => finalFive.filter(s => actualPlace[s.id] === p).length > 1);
   const emptyPlaces = PLACES.map((_, i) => i + 1).filter(p => !finalFive.some(s => actualPlace[s.id] === p));
+  // Places a finisher counts as exact in: just their own, or — when ties are shared — their
+  // place plus the empty one(s) after it (mirrors scoreQuinfecta).
+  const exactAt = (id: string, place: number) => {
+    const actual = actualPlace[id];
+    if (actual === undefined) return false;
+    const last = tiesShared ? actual + finalFive.filter(s => actualPlace[s.id] === actual).length - 1 : actual;
+    return place >= actual && place <= last;
+  };
 
   return (
     <Page width="xl">
@@ -147,7 +158,10 @@ export default function QuinfectaPage() {
           {resultsIn && (
             <Card className="mb-4">
               <CardHeader title="How it finished" subtitle={sharedPlaces.length > 0
-                ? `${sharedPlaces.map(p => `${finalFive.filter(s => actualPlace[s.id] === p).map(s => s.name).join(' and ')} tied for ${PLACES[p - 1]}`).join('; ')}${emptyPlaces.length ? `, so nobody finished ${emptyPlaces.map(p => PLACES[p - 1]).join(' or ')} — a ${emptyPlaces.map(p => PLACES[p - 1]).join(' / ')}-place pick of either scores as one place off` : ''}.`
+                ? `${sharedPlaces.map(p => `${finalFive.filter(s => actualPlace[s.id] === p).map(s => s.name).join(' and ')} tied for ${PLACES[p - 1]}`).join('; ')}${emptyPlaces.length ? tiesShared
+                    ? `, so they share ${sharedPlaces.map(p => PLACES[p - 1]).concat(emptyPlaces.map(p => PLACES[p - 1])).join(' and ')} — either one counts as exact in either spot`
+                    : `, so nobody finished ${emptyPlaces.map(p => PLACES[p - 1]).join(' or ')} — a ${emptyPlaces.map(p => PLACES[p - 1]).join(' / ')}-place pick of either scores as one place off`
+                  : ''}.`
                 : undefined} />
               <div className="flex flex-wrap gap-x-5 gap-y-3">
                 {finalFive.map(s => (
@@ -245,8 +259,8 @@ export default function QuinfectaPage() {
                           </td>
                           {row.counts.map((n, i) => (
                             <td key={i} className={cn('num text-center !px-1.5', n === 0 ? 'text-faint' : n === max ? 'font-bold text-ink' : 'text-muted',
-                              actualPlace[row.id] === i + 1 && 'bg-positive/10')}
-                              title={actualPlace[row.id] === i + 1 ? `Finished ${PLACES[i]}` : undefined}>{n || '·'}</td>
+                              exactAt(row.id, i + 1) && 'bg-positive/10')}
+                              title={exactAt(row.id, i + 1) ? (actualPlace[row.id] === i + 1 ? `Finished ${PLACES[i]}` : `Tied ${PLACES[actualPlace[row.id] - 1]} — counts as exact here`) : undefined}>{n || '·'}</td>
                           ))}
                           <td className="num text-right text-muted !pl-1.5">{row.avg.toFixed(1)}</td>
                         </tr>
